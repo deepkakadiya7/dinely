@@ -1,0 +1,248 @@
+"""RestroAI backend — FastAPI.
+
+Endpoints
+  GET  /api/health
+  GET  /api/menu?restaurant=spice-garden
+  GET  /api/orders?restaurant=spice-garden&status=new   (dashboard live board)
+  POST /api/orders                                        (website/agent create order)
+  PATCH /api/orders/{code}/status                         (kitchen moves order)
+  POST /api/agent/chat                                    (Riya: stateless turn)
+  GET  /api/stats?restaurant=spice-garden                 (dashboard KPIs)
+  POST /api/voice/exotel                                  (phone webhook — Phase 3 later)
+
+Run:  uvicorn main:app --reload --port 8000
+Needs DATABASE_URL (Neon). Without it, /api/agent/chat still works (stateless),
+but order/menu endpoints return 503.
+"""
+from __future__ import annotations
+
+import json
+import os
+import random
+from contextlib import asynccontextmanager
+from pathlib import Path
+
+from fastapi import FastAPI, HTTPException, Query
+from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
+from sqlalchemy import select, update
+
+import agent as agent_mod
+import db
+
+SEED = json.loads((Path(__file__).parent / "menu_seed.json").read_text(encoding="utf-8"))
+# in-memory menu used by the stateless agent endpoint (no DB round-trip needed to parse)
+MENU_CACHE = SEED["items"]
+R = SEED["restaurant"]
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    if db.engine is not None:
+        await db.init_models()
+        await seed_if_empty()
+    yield
+
+
+app = FastAPI(title="RestroAI API", version="0.3.0", lifespan=lifespan)
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=os.getenv("CORS_ORIGINS", "*").split(","),
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+
+def _need_db():
+    if db.SessionLocal is None:
+        raise HTTPException(503, "DATABASE_URL not configured")
+
+
+async def seed_if_empty() -> None:
+    async with db.SessionLocal() as s:
+        existing = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == R["slug"]))).scalar_one_or_none()
+        if existing:
+            return
+        rest = db.Restaurant(slug=R["slug"], name=R["name"], city=R["city"], gst_rate=R["gst_rate"],
+                             delivery_fee=R["delivery_fee"], free_delivery_above=R["free_delivery_above"])
+        s.add(rest)
+        await s.flush()
+        for m in SEED["items"]:
+            s.add(db.MenuItem(restaurant_id=rest.id, id=m["id"], name_en=m["name_en"], name_hi=m["name_hi"],
+                              name_gu=m["name_gu"], price=m["price"], veg=m["veg"], jain=m.get("jain", False),
+                              category=m["category"], emoji=m["emoji"], sold30d=m["sold30d"]))
+        await s.commit()
+
+
+# ---------- schemas ----------
+class CartLine(BaseModel):
+    kind: str = "item"
+    id: str
+    qty: int = 1
+    boost: str | None = None
+    price: int | None = None
+
+
+class ChatIn(BaseModel):
+    message: str
+    lang: str = "en"
+    cart: list[CartLine] = []
+    awaiting: str | None = None
+    pending_combo: str | None = None
+    address: str | None = None
+
+
+class OrderIn(BaseModel):
+    restaurant: str = "spice-garden"
+    customer_name: str = ""
+    customer_phone: str = ""
+    address: str = ""
+    order_type: str = "delivery"
+    source: str = "website"
+    lang: str = "en"
+    lines: list[CartLine]
+
+
+class StatusIn(BaseModel):
+    status: str
+
+
+# ---------- routes ----------
+@app.get("/api/health")
+async def health():
+    return {"ok": True, "db": db.engine is not None, "llm": bool(os.getenv("GEMINI_API_KEY"))}
+
+
+@app.get("/api/menu")
+async def menu(restaurant: str = "spice-garden"):
+    if db.SessionLocal is None:
+        return {"restaurant": R, "items": MENU_CACHE}
+    async with db.SessionLocal() as s:
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == restaurant))).scalar_one_or_none()
+        if not rest:
+            raise HTTPException(404, "restaurant not found")
+        rows = (await s.execute(select(db.MenuItem).where(db.MenuItem.restaurant_id == rest.id))).scalars().all()
+        items = [{"id": m.id, "name_en": m.name_en, "name_hi": m.name_hi, "name_gu": m.name_gu,
+                  "price": m.price, "veg": m.veg, "jain": m.jain, "category": m.category,
+                  "emoji": m.emoji, "sold30d": m.sold30d, "available": m.available} for m in rows]
+        return {"restaurant": {"slug": rest.slug, "name": rest.name, "city": rest.city,
+                               "gst_rate": rest.gst_rate, "delivery_fee": rest.delivery_fee,
+                               "free_delivery_above": rest.free_delivery_above}, "items": items}
+
+
+@app.post("/api/agent/chat")
+async def agent_chat(body: ChatIn):
+    """One conversational turn. Stateless: client echoes cart + context back each turn."""
+    cart = [l.model_dump(exclude_none=True) for l in body.cart]
+    ctx = {"awaiting": body.awaiting, "pending_combo": body.pending_combo, "address": body.address}
+    out = agent_mod.respond(body.message, body.lang, MENU_CACHE, cart, ctx)
+    bill = agent_mod.price_cart(out["cart"], MENU_CACHE, R["gst_rate"], R["delivery_fee"], R["free_delivery_above"])
+    placed = None
+    if out.get("done"):
+        placed = await _place_order_from_cart(out["cart"], body, body.address or body.lang)
+    return {
+        "reply": out["reply"],
+        "cart": out["cart"],
+        "bill": bill,
+        "awaiting": out.get("awaiting"),
+        "pending_combo": out.get("pending_combo"),
+        "address": out.get("address", body.address),
+        "order": placed,
+    }
+
+
+async def _place_order_from_cart(cart, body: ChatIn, address: str):
+    code = "SG" + str(random.randint(100000, 999999))
+    bill = agent_mod.price_cart(cart, MENU_CACHE, R["gst_rate"], R["delivery_fee"], R["free_delivery_above"])
+    if db.SessionLocal is None:
+        return {"code": code, **bill, "persisted": False}
+    by_id = {m["id"]: m for m in MENU_CACHE}
+    async with db.SessionLocal() as s:
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == "spice-garden"))).scalar_one()
+        order = db.Order(code=code, restaurant_id=rest.id, address=address, source="ai-call", lang=body.lang,
+                         subtotal=bill["subtotal"], gst=bill["gst"], delivery=bill["delivery"], total=bill["total"])
+        s.add(order)
+        await s.flush()
+        for c in cart:
+            if c.get("kind") == "combo":
+                name = f'{by_id[c["id"]]["name_en"]} + {by_id[c["boost"]]["name_en"]}'
+                s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=name,
+                                   unit_price=c["price"], qty=c["qty"], is_combo=True))
+            else:
+                m = by_id[c["id"]]
+                s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=m["name_en"],
+                                   unit_price=m["price"], qty=c["qty"]))
+        await s.commit()
+    return {"code": code, **bill, "persisted": True}
+
+
+@app.post("/api/orders")
+async def create_order(body: OrderIn):
+    _need_db()
+    by_id = {m["id"]: m for m in MENU_CACHE}
+    cart = [l.model_dump(exclude_none=True) for l in body.lines]
+    bill = agent_mod.price_cart(cart, MENU_CACHE, R["gst_rate"], R["delivery_fee"], R["free_delivery_above"])
+    code = "SG" + str(random.randint(100000, 999999))
+    async with db.SessionLocal() as s:
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == body.restaurant))).scalar_one_or_none()
+        if not rest:
+            raise HTTPException(404, "restaurant not found")
+        order = db.Order(code=code, restaurant_id=rest.id, customer_name=body.customer_name,
+                         customer_phone=body.customer_phone, address=body.address, order_type=body.order_type,
+                         source=body.source, lang=body.lang, subtotal=bill["subtotal"], gst=bill["gst"],
+                         delivery=bill["delivery"], total=bill["total"])
+        s.add(order)
+        await s.flush()
+        for c in cart:
+            if c.get("kind") == "combo":
+                name = f'{by_id[c["id"]]["name_en"]} + {by_id[c["boost"]]["name_en"]}'
+                s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=name, unit_price=c["price"],
+                                   qty=c["qty"], is_combo=True))
+            else:
+                m = by_id[c["id"]]
+                s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=m["name_en"],
+                                   unit_price=m["price"], qty=c["qty"]))
+        await s.commit()
+    return {"code": code, **bill}
+
+
+@app.get("/api/orders")
+async def list_orders(restaurant: str = "spice-garden", status: str | None = None, limit: int = Query(50, le=200)):
+    _need_db()
+    async with db.SessionLocal() as s:
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == restaurant))).scalar_one_or_none()
+        if not rest:
+            raise HTTPException(404, "restaurant not found")
+        q = select(db.Order).where(db.Order.restaurant_id == rest.id)
+        if status:
+            q = q.where(db.Order.status == status)
+        q = q.order_by(db.Order.created_at.desc()).limit(limit)
+        orders = (await s.execute(q)).scalars().all()
+        result = []
+        for o in orders:
+            lines = (await s.execute(select(db.OrderItem).where(db.OrderItem.order_id == o.id))).scalars().all()
+            result.append({"code": o.code, "status": o.status, "source": o.source, "type": o.order_type,
+                           "customer": o.customer_name, "total": o.total, "created_at": o.created_at.isoformat(),
+                           "items": [{"name": li.name, "qty": li.qty, "combo": li.is_combo} for li in lines]})
+        return {"orders": result}
+
+
+@app.patch("/api/orders/{code}/status")
+async def set_status(code: str, body: StatusIn):
+    _need_db()
+    if body.status not in ("new", "preparing", "ready", "done", "rejected"):
+        raise HTTPException(400, "invalid status")
+    async with db.SessionLocal() as s:
+        res = await s.execute(update(db.Order).where(db.Order.code == code).values(status=body.status))
+        await s.commit()
+        if res.rowcount == 0:
+            raise HTTPException(404, "order not found")
+    return {"code": code, "status": body.status}
+
+
+@app.post("/api/voice/exotel")
+async def exotel_webhook(payload: dict):
+    """Placeholder for the telephony webhook (Exotel/Twilio).
+    In production this receives speech-to-text from Sarvam/Deepgram, calls
+    agent.respond(), and returns TTS instructions. Stubbed for Phase 3 setup."""
+    return {"status": "received", "note": "wire Exotel + Sarvam here to take live phone calls"}

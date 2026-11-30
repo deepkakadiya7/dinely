@@ -16,8 +16,19 @@ restro-ai/
 |---|---|---|
 | 1 | Demo restaurant website: multilingual menu, smart combos, cart, checkout, order tracking, table booking | ✅ Done |
 | 2 | Restaurant owner dashboard: live orders/KOT, AI call center, combo engine, sales analytics, forecast, CRM, offers, reviews, settings | ✅ Done |
-| 3 | AI voice agent (browser call demo → real phone number via Exotel/Twilio) + Supabase live data | ⏳ Next |
+| 3 | AI ordering agent (Riya): browser **voice + chat** demo, multilingual order understanding, combo upselling; FastAPI + Neon backend | ✅ Done (real phone calls via Exotel = next) |
 | 4 | Super admin portal: multi-restaurant onboarding, plans, usage, billing | Planned |
+
+### AI agent + backend (Phase 3)
+
+- **`web/public/agent/`** — Riya, the browser ordering agent (served at **`/agent/`**). Chat + real **voice** (browser speech engine) in Gujarati / Hindi / English, builds the order live, upsells combos, confirms. Works offline with an on-device parser; production uses an LLM + Sarvam speech.
+- **`backend/`** — FastAPI service (deploy on Render via `render.yaml`):
+  - `POST /api/agent/chat` — Riya's brain: Gemini function-calling when `GEMINI_API_KEY` is set, else a dependency-free rule-based parser (same logic as the browser demo).
+  - Orders API + live-order board (`/api/orders`), menu, status updates — multi-tenant Postgres.
+  - **Neon** for the database (auto-resumes, doesn't pause like Supabase Free). Same code runs on Supabase.
+  - Phone webhook `/api/voice/exotel` is stubbed — wire Exotel + Sarvam to take real calls.
+
+Connect it: deploy the backend on Render with a Neon `DATABASE_URL`, set `NEXT_PUBLIC_API_URL` on Vercel, and the site/dashboard read live data.
 
 ### Dashboard (Phase 2)
 

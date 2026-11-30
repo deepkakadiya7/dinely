@@ -1,0 +1,19 @@
+# Render blueprint — one-click deploy of the RestroAI backend.
+# 1. Push to GitHub (done).
+# 2. On render.com → New → Blueprint → pick the restro-ai repo.
+# 3. Add the env vars below in the Render dashboard (DATABASE_URL from Neon, GEMINI_API_KEY).
+services:
+  - type: web
+    name: restro-ai-api
+    runtime: python
+    rootDir: backend
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    envVars:
+      - key: DATABASE_URL
+        sync: false   # paste your Neon connection string in the dashboard
+      - key: GEMINI_API_KEY
+        sync: false   # optional; without it Riya uses the rule-based parser
+      - key: CORS_ORIGINS
+        value: "*"    # tighten to your Vercel domain in production

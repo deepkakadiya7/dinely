@@ -1,0 +1,436 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Riya — AI Order Assistant · Spice Garden (RestroAI)</title>
+<style>
+  :root{
+    --cream:#fbf6ee;--paper:#fffdf9;--ink:#2a1f1a;--muted:#7a6a5f;--faint:#a89686;--line:#eadfce;--line2:#f1e9db;
+    --saffron:#e8891c;--saffron-dark:#c96f0b;--chili:#b8322a;--leaf:#2f7d4a;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Gujarati","Noto Sans Devanagari",sans-serif;
+    --display:ui-serif,Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  .tab{font-variant-numeric:tabular-nums}
+
+  .wrap{max-width:1040px;margin:0 auto;padding:18px 16px 28px}
+  .top{display:flex;align-items:center;gap:12px;margin-bottom:16px}
+  .logo{display:flex;align-items:center;gap:10px}
+  .logo .mark{width:38px;height:38px;border-radius:10px;background:linear-gradient(135deg,var(--saffron),var(--chili));display:flex;align-items:center;justify-content:center;font-size:20px}
+  .logo b{font-family:var(--display);font-size:18px}
+  .logo small{display:block;font-size:11.5px;color:var(--muted);font-weight:400}
+  .langs{margin-left:auto;display:flex;border:1px solid var(--line);background:var(--paper);border-radius:9px;padding:2px}
+  .langs button{border-radius:7px;padding:6px 11px;font-size:12.5px;font-weight:600;color:var(--muted)}
+  .langs button.on{background:var(--ink);color:#fff}
+
+  .grid{display:grid;grid-template-columns:1fr 340px;gap:16px;align-items:start}
+  .phone{background:var(--ink);border-radius:22px;overflow:hidden;box-shadow:0 20px 50px rgba(42,31,26,.22);display:flex;flex-direction:column;height:640px}
+  .callbar{display:flex;align-items:center;gap:11px;padding:14px 16px;background:rgba(255,255,255,.04);border-bottom:1px solid rgba(255,255,255,.07)}
+  .av{position:relative;width:40px;height:40px;border-radius:999px;background:var(--saffron);display:flex;align-items:center;justify-content:center;flex:none}
+  .av .on{position:absolute;bottom:-1px;right:-1px;width:11px;height:11px;border-radius:999px;background:#4ade80;border:2px solid var(--ink)}
+  .callbar .who b{color:#fff;font-size:14.5px}
+  .callbar .who small{display:block;color:rgba(255,255,255,.55);font-size:11.5px}
+  .modes{margin-left:auto;display:flex;background:rgba(255,255,255,.08);border-radius:9px;padding:2px}
+  .modes button{padding:6px 12px;border-radius:7px;font-size:12.5px;font-weight:600;color:rgba(255,255,255,.6);display:flex;align-items:center;gap:5px}
+  .modes button.on{background:#fff;color:var(--ink)}
+
+  .stream{flex:1;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:11px}
+  .stream::-webkit-scrollbar{width:0}
+  .msg{display:flex;align-items:flex-end;gap:8px;max-width:88%}
+  .msg.user{align-self:flex-end;flex-direction:row-reverse}
+  .msg .mi{width:26px;height:26px;border-radius:999px;flex:none;display:flex;align-items:center;justify-content:center;font-size:12px}
+  .msg.bot .mi{background:var(--saffron)}
+  .msg.user .mi{background:rgba(255,255,255,.2)}
+  .bub{padding:9px 13px;border-radius:15px;font-size:14px;line-height:1.5}
+  .msg.bot .bub{background:rgba(255,255,255,.1);color:#f3ece2;border-bottom-left-radius:4px}
+  .msg.user .bub{background:var(--saffron);color:#fff;border-bottom-right-radius:4px}
+  .typing{display:flex;gap:4px;padding:11px 14px}
+  .typing span{width:6px;height:6px;border-radius:999px;background:rgba(255,255,255,.5);animation:bl 1s infinite}
+  .typing span:nth-child(2){animation-delay:.15s}.typing span:nth-child(3){animation-delay:.3s}
+  @keyframes bl{0%,60%,100%{opacity:.3}30%{opacity:1}}
+  @keyframes fu{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:translateY(0)}}
+  .msg{animation:fu .25s ease-out both}
+
+  .chips{display:flex;gap:7px;overflow-x:auto;padding:10px 14px 2px}
+  .chips::-webkit-scrollbar{height:0}
+  .chip{flex:none;background:rgba(255,255,255,.08);color:#e8ddd0;border:1px solid rgba(255,255,255,.1);border-radius:999px;padding:7px 12px;font-size:12.5px;white-space:nowrap}
+  .chip:hover{background:rgba(255,255,255,.16)}
+
+  .inbar{display:flex;align-items:center;gap:9px;padding:12px 14px;background:rgba(255,255,255,.04);border-top:1px solid rgba(255,255,255,.07)}
+  .inbar input{flex:1;height:42px;border-radius:999px;border:1px solid rgba(255,255,255,.14);background:rgba(255,255,255,.06);color:#fff;padding:0 16px;font-size:14px;outline:none}
+  .inbar input::placeholder{color:rgba(255,255,255,.4)}
+  .send,.mic{width:42px;height:42px;border-radius:999px;flex:none;display:flex;align-items:center;justify-content:center;color:#fff}
+  .send{background:var(--saffron)}.send:hover{background:var(--saffron-dark)}
+  .mic{background:rgba(255,255,255,.1)}
+  .mic.live{background:var(--chili);animation:pulseMic 1.2s infinite}
+  @keyframes pulseMic{0%{box-shadow:0 0 0 0 rgba(184,50,42,.5)}70%{box-shadow:0 0 0 12px rgba(184,50,42,0)}100%{box-shadow:0 0 0 0 rgba(184,50,42,0)}}
+  .voicehint{text-align:center;color:rgba(255,255,255,.6);font-size:12.5px;padding:0 14px 10px}
+
+  /* cart panel */
+  .panel{background:var(--paper);border:1px solid var(--line);border-radius:18px;overflow:hidden;position:sticky;top:16px}
+  .ph{padding:14px 16px;border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px}
+  .ph b{font-size:14.5px}
+  .ph .live2{margin-left:auto;display:flex;align-items:center;gap:6px;font-size:11px;color:var(--leaf);font-weight:600}
+  .ph .ld{width:7px;height:7px;border-radius:999px;background:var(--leaf);animation:bl2 1.6s infinite}
+  @keyframes bl2{50%{opacity:.3}}
+  .pbody{padding:8px 16px;max-height:360px;overflow-y:auto}
+  .pempty{text-align:center;color:var(--faint);font-size:13px;padding:40px 10px}
+  .cl{display:flex;align-items:center;gap:10px;padding:10px 0;border-bottom:1px solid var(--line2)}
+  .cl:last-child{border-bottom:none}
+  .cl .em{font-size:20px}
+  .cl .nm{flex:1;min-width:0}
+  .cl .nm p{font-size:13.5px;font-weight:600}
+  .cl .nm small{font-size:11.5px;color:var(--muted)}
+  .cl .amt{font-size:13.5px;font-weight:600}
+  .cl.combo .nm p::before{content:"COMBO · ";color:var(--saffron-dark);font-size:10px;font-weight:700}
+  .bill{padding:12px 16px;border-top:1px solid var(--line);background:var(--cream)}
+  .br{display:flex;justify-content:space-between;font-size:13px;color:var(--muted);padding:2px 0}
+  .br.t{font-size:15px;font-weight:700;color:var(--ink);padding-top:6px}
+  .conf{margin:14px 16px;padding:14px;border-radius:12px;background:#eaf6ee;border:1px solid #bfe3cb;display:none}
+  .conf.on{display:block;animation:fu .3s ease-out both}
+  .conf .ok{display:flex;align-items:center;gap:8px;color:var(--leaf);font-weight:700;font-size:14px}
+  .conf p{font-size:12.5px;color:#3c5a45;margin-top:6px}
+  .foot{margin-top:14px;text-align:center;font-size:11.5px;color:var(--muted)}
+  .badge-demo{display:inline-flex;align-items:center;gap:6px;background:#fdf3e0;border:1px solid #f3d9a6;color:#7a5a12;border-radius:999px;padding:5px 12px;font-size:12px;margin-bottom:14px}
+
+  @media(max-width:820px){.grid{grid-template-columns:1fr}.phone{height:70vh}.panel{position:static}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="top">
+    <div class="logo"><div class="mark">🍲</div><div><b>Riya</b><small>AI Order Assistant · Spice Garden, Surat</small></div></div>
+    <div class="langs" id="langs"></div>
+  </div>
+  <div class="badge-demo">✨ Live demo — type or press the mic and <b>order in Gujarati, Hindi or English</b>. Your order builds on the right in real time.</div>
+  <div class="grid">
+    <div class="phone">
+      <div class="callbar">
+        <span class="av">🤖<span class="on"></span></span>
+        <div class="who"><b>Riya · Spice Garden</b><small id="callsub">AI voice & chat agent</small></div>
+        <div class="modes" id="modes"></div>
+      </div>
+      <div class="stream" id="stream"></div>
+      <div class="chips" id="chips"></div>
+      <div id="voicehint" class="voicehint" style="display:none"></div>
+      <div class="inbar">
+        <input id="inp" autocomplete="off" />
+        <button class="mic" id="mic" title="Press to talk">
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0014 0M12 17v4"/></svg>
+        </button>
+        <button class="send" id="send">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg>
+        </button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="ph"><b id="ptitle">Live order</b><span class="live2"><span class="ld"></span>building</span></div>
+      <div class="pbody" id="pbody"><div class="pempty" id="pempty"></div></div>
+      <div class="bill" id="bill" style="display:none"></div>
+      <div class="conf" id="conf"><div class="ok">✓ <span id="confttl"></span></div><p id="confmsg"></p></div>
+    </div>
+  </div>
+  <div class="foot">Demo note: this runs a lightweight on-device understanding engine so it works instantly in your browser. In production, Riya is powered by an LLM (function-calling) with Sarvam AI speech, and takes real phone calls via Exotel. · Powered by RestroAI</div>
+</div>
+
+<script>
+//================= menu + combos =================
+var MENU=[
+ {id:"paneer-tikka",n:{en:"Paneer Tikka",hi:"पनीर टिक्का",gu:"પનીર ટિક્કા"},price:249,veg:1,cat:"Starters",em:"🧀",s:420,spicy:0,jain:0,m:["paneer tikka","पनीर टिक्का","પનીર ટિક્કા"]},
+ {id:"crispy-corn",n:{en:"Crispy Corn",hi:"क्रिस्पी कॉर्न",gu:"ક્રિસ્પી કોર્ન"},price:179,veg:1,cat:"Starters",em:"🌽",s:150,jain:1,m:["crispy corn","corn","कॉर्न","કોર્ન","makai"]},
+ {id:"chicken-tikka",n:{en:"Chicken Tikka",hi:"चिकन टिक्का",gu:"ચિકન ટિક્કા"},price:299,veg:0,cat:"Starters",em:"🍗",s:380,spicy:1,m:["chicken tikka","चिकन टिक्का","ચિકન ટિક્કા"]},
+ {id:"guj-thali",n:{en:"Gujarati Thali",hi:"गुजराती थाली",gu:"ગુજરાતી થાળી"},price:299,veg:1,cat:"Gujarati",em:"🍱",s:510,m:["thali","थाली","થાળી","gujarati thali"]},
+ {id:"khaman",n:{en:"Khaman Dhokla",hi:"खमन ढोकला",gu:"ખમણ ઢોકળા"},price:99,veg:1,cat:"Gujarati",em:"🟨",s:260,jain:1,m:["dhokla","khaman","ढोकला","खमन","ઢોકળા","ખમણ"]},
+ {id:"undhiyu",n:{en:"Undhiyu",hi:"उंधियू",gu:"ઊંધિયું"},price:229,veg:1,cat:"Gujarati",em:"🥘",s:140,m:["undhiyu","उंधियू","ઊંધિયું","undhiya"]},
+ {id:"pbm",n:{en:"Paneer Butter Masala",hi:"पनीर बटर मसाला",gu:"પનીર બટર મસાલા"},price:269,veg:1,cat:"Punjabi",em:"🍛",s:600,m:["paneer butter","butter masala","pbm","पनीर बटर","પનીર બટર","paneer makhani","pbb"]},
+ {id:"dal-makhani",n:{en:"Dal Makhani",hi:"दाल मखनी",gu:"દાલ મખની"},price:219,veg:1,cat:"Punjabi",em:"🍲",s:330,m:["dal makhani","dal makhni","दाल मखनी","દાલ મખની","daal"]},
+ {id:"butter-chicken",n:{en:"Butter Chicken",hi:"बटर चिकन",gu:"બટર ચિકન"},price:329,veg:0,cat:"Punjabi",em:"🥘",s:450,m:["butter chicken","बटर चिकन","બટર ચિકન","murgh makhani"]},
+ {id:"naan",n:{en:"Butter Naan",hi:"बटर नान",gu:"બટર નાન"},price:49,veg:1,cat:"Breads",em:"🫓",s:900,m:["naan","nan","नान","નાન","butter naan"]},
+ {id:"jeera-rice",n:{en:"Jeera Rice",hi:"जीरा राइस",gu:"જીરા રાઈસ"},price:149,veg:1,cat:"Breads",em:"🍚",s:210,m:["jeera rice","जीरा राइस","જીરા રાઈસ","rice","चावल","ભાત","bhat"]},
+ {id:"hakka",n:{en:"Veg Hakka Noodles",hi:"हक्का नूडल्स",gu:"હક્કા નૂડલ્સ"},price:189,veg:1,cat:"Chinese",em:"🍜",s:400,m:["hakka","noodles","नूडल्स","નૂડલ્સ","hakka noodles"]},
+ {id:"manchurian",n:{en:"Veg Manchurian",hi:"वेज मंचूरियन",gu:"વેજ મન્ચુરિયન"},price:199,veg:1,cat:"Chinese",em:"🥟",s:310,m:["manchurian","मंचूरियन","મન્ચુરિયન"]},
+ {id:"chilli-chicken",n:{en:"Chilli Chicken",hi:"चिली चिकन",gu:"ચિલી ચિકન"},price:279,veg:0,cat:"Chinese",em:"🍗",s:90,spicy:1,m:["chilli chicken","chili chicken","चिली चिकन","ચિલી ચિકન"]},
+ {id:"chaas",n:{en:"Masala Chaas",hi:"मसाला छाछ",gu:"મસાલા છાશ"},price:49,veg:1,cat:"Beverages",em:"🥛",s:350,jain:1,m:["chaas","chhaas","छाछ","છાશ","buttermilk"]},
+ {id:"lassi",n:{en:"Sweet Lassi",hi:"मीठी लस्सी",gu:"મીઠી લસ્સી"},price:89,veg:1,cat:"Beverages",em:"🥤",s:140,m:["lassi","लस्सी","લસ્સી"]},
+ {id:"lime-soda",n:{en:"Fresh Lime Soda",hi:"लाइम सोडा",gu:"લાઇમ સોડા"},price:79,veg:1,cat:"Beverages",em:"🍋",s:65,jain:1,m:["lime soda","nimbu","लाइम","લાઇમ","soda"]},
+ {id:"chai",n:{en:"Masala Chai",hi:"मसाला चाय",gu:"મસાલા ચા"},price:39,veg:1,cat:"Beverages",em:"☕",s:180,m:["chai","tea","चाय","ચા"]},
+ {id:"gulab-jamun",n:{en:"Gulab Jamun",hi:"गुलाब जामुन",gu:"ગુલાબ જાંબુ"},price:89,veg:1,cat:"Desserts",em:"🍡",s:230,m:["gulab jamun","jamun","जामुन","જાંબુ","gulab"]},
+ {id:"shrikhand",n:{en:"Kesar Shrikhand",hi:"केसर श्रीखंड",gu:"કેસર શ્રીખંડ"},price:119,veg:1,cat:"Desserts",em:"🍨",s:45,jain:1,m:["shrikhand","श्रीखंड","શ્રીખંડ","kesar"]},
+ {id:"kulfi",n:{en:"Malai Kulfi",hi:"मलाई कुल्फी",gu:"મલાઈ કુલ્ફી"},price:99,veg:1,cat:"Desserts",em:"🍦",s:75,m:["kulfi","कुल्फी","કુલ્ફી"]}
+];
+var MBY={};MENU.forEach(function(m){MBY[m.id]=m});
+// combos: bestseller main + slow drink/dessert
+function median(a){var s=a.slice().sort(function(x,y){return x-y});var m=Math.floor(s.length/2);return s.length%2?s[m]:(s[m-1]+s[m])/2}
+function menuPrice(n){var p=Math.floor((n+1)/10)*10-1;return p>0?p:Math.round(n)}
+var med=median(MENU.map(function(m){return m.s}));
+var mains=MENU.filter(function(m){return["Starters","Gujarati","Punjabi","Chinese"].indexOf(m.cat)>=0});
+var lows=MENU.filter(function(m){return m.s<med&&(m.cat==="Beverages"||m.cat==="Desserts")}).sort(function(a,b){return a.s-b.s});
+var COMPL={Starters:["Beverages","Desserts"],Gujarati:["Desserts"],Punjabi:["Beverages"],Chinese:["Beverages","Desserts"]};
+var comboFor={};var used={};
+mains.filter(function(m){return m.s>med}).sort(function(a,b){return b.s-a.s}).forEach(function(hero){
+ var cats=COMPL[hero.cat]||[];var boost=lows.filter(function(l){return cats.indexOf(l.cat)>=0&&!used[l.id]})[0];if(!boost)return;used[boost.id]=1;
+ var orig=hero.price+boost.price,price=menuPrice(orig*.85);comboFor[hero.id]={hero:hero,boost:boost,orig:orig,price:price,save:orig-price};
+});
+
+//================= i18n =================
+var L={
+ en:{
+  placeholder:"Type your order… e.g. 2 paneer butter masala",
+  greet:"Namaste! 🙏 Welcome to Spice Garden. I'm Riya. What would you like to order today?",
+  added:function(q,n){return "Added "+q+" × "+n+"."},
+  cantFind:"Sorry, I didn't catch that item. You can try the menu — thali, paneer butter masala, naan, noodles, dhokla…",
+  comboOffer:function(c){return "Great choice! Add "+c.boost.n.en+" with it as a combo for ₹"+c.price+" — you save ₹"+c.save+". Want it? (yes/no)"},
+  comboYes:function(c){return "Added the "+c.hero.n.en+" + "+c.boost.n.en+" combo. 👍"},
+  comboNo:"No problem.",
+  price:function(n,p){return n+" is ₹"+p+"."},
+  askMore:"Anything else? You can also say 'show combos' or 'I'm done'.",
+  removed:function(n){return "Removed "+n+"."},
+  emptyRemove:"Your order is empty right now.",
+  combosList:"Today's smart combos: ",
+  needItems:"Your cart is empty — add something first. 😊",
+  askAddr:"Perfect. What's the delivery address?",
+  gotAddr:"Got it. Shall I confirm the order? (yes)",
+  confirmed:"Order confirmed! 🎉",
+  confirmedMsg:function(t){return "Total ₹"+t+" with GST. It'll reach you in ~35 minutes. Bill sent on WhatsApp. Aabhar!"},
+  jain:function(n){return n+" — yes, a Jain option is available."},
+  notJain:function(n){return n+" isn't marked Jain, but the kitchen can adjust. Add it?"},
+  recommend:"Our bestsellers are Paneer Butter Masala, Gujarati Thali and Butter Chicken. Want me to add one?",
+  bye:"Thank you! 🙏",
+  voicehint:"🎙️ Listening… speak your order in English",
+  tapToTalk:"Tap the mic and speak in English",
+  noSR:"Voice isn't supported in this browser — please type, or try Chrome.",
+  chips:["Order 2 paneer butter masala","Add 4 butter naan","Show me combos","Is dhokla Jain?","I'm done"]
+ },
+ hi:{
+  placeholder:"अपना ऑर्डर लिखें… जैसे 2 पनीर बटर मसाला",
+  greet:"नमस्ते! 🙏 Spice Garden में आपका स्वागत है। मैं रिया हूँ। आज क्या ऑर्डर करेंगे?",
+  added:function(q,n){return q+" × "+n+" जोड़ दिया।"},
+  cantFind:"माफ़ कीजिए, वो आइटम समझ नहीं आया। आप कह सकते हैं — थाली, पनीर बटर मसाला, नान, नूडल्स, ढोकला…",
+  comboOffer:function(c){return "बढ़िया! इसके साथ "+c.boost.n.hi+" का कॉम्बो ₹"+c.price+" में — ₹"+c.save+" की बचत। जोड़ूँ? (हाँ/नहीं)"},
+  comboYes:function(c){return c.hero.n.hi+" + "+c.boost.n.hi+" कॉम्बो जोड़ दिया। 👍"},
+  comboNo:"कोई बात नहीं।",
+  price:function(n,p){return n+" ₹"+p+" का है।"},
+  askMore:"और कुछ? आप 'कॉम्बो दिखाओ' या 'बस' भी कह सकते हैं।",
+  removed:function(n){return n+" हटा दिया।"},
+  emptyRemove:"अभी आपका ऑर्डर खाली है।",
+  combosList:"आज के स्मार्ट कॉम्बो: ",
+  needItems:"कार्ट खाली है — पहले कुछ जोड़ें। 😊",
+  askAddr:"बढ़िया। डिलीवरी का पता बताइए?",
+  gotAddr:"ठीक है। ऑर्डर कन्फर्म कर दूँ? (हाँ)",
+  confirmed:"ऑर्डर कन्फर्म! 🎉",
+  confirmedMsg:function(t){return "कुल ₹"+t+" GST सहित। लगभग 35 मिनट में पहुँच जाएगा। बिल WhatsApp पर भेज दिया। आभार!"},
+  jain:function(n){return n+" — हाँ, जैन विकल्प उपलब्ध है।"},
+  notJain:function(n){return n+" जैन नहीं है, पर किचन एडजस्ट कर सकता है। जोड़ूँ?"},
+  recommend:"हमारे बेस्टसेलर हैं पनीर बटर मसाला, गुजराती थाली और बटर चिकन। कोई जोड़ूँ?",
+  bye:"धन्यवाद! 🙏",
+  voicehint:"🎙️ सुन रही हूँ… हिंदी में ऑर्डर बोलिए",
+  tapToTalk:"माइक दबाकर हिंदी में बोलिए",
+  noSR:"इस ब्राउज़र में वॉइस सपोर्ट नहीं है — कृपया टाइप करें या Chrome आज़माएँ।",
+  chips:["2 पनीर बटर मसाला","4 बटर नान जोड़ो","कॉम्बो दिखाओ","ढोकला जैन है?","बस, कन्फर्म करो"]
+ },
+ gu:{
+  placeholder:"તમારો ઓર્ડર લખો… જેમ કે 2 પનીર બટર મસાલા",
+  greet:"નમસ્તે! 🙏 Spice Garden માં આપનું સ્વાગત છે. હું રિયા. આજે શું ઓર્ડર કરશો?",
+  added:function(q,n){return q+" × "+n+" ઉમેર્યું."},
+  cantFind:"માફ કરશો, એ વાનગી સમજાઈ નહીં. તમે કહી શકો — થાળી, પનીર બટર મસાલા, નાન, નૂડલ્સ, ઢોકળા…",
+  comboOffer:function(c){return "સરસ! એની સાથે "+c.boost.n.gu+" નો કોમ્બો ₹"+c.price+" માં — ₹"+c.save+" ની બચત. ઉમેરું? (હા/ના)"},
+  comboYes:function(c){return c.hero.n.gu+" + "+c.boost.n.gu+" કોમ્બો ઉમેર્યું. 👍"},
+  comboNo:"વાંધો નહીં.",
+  price:function(n,p){return n+" ₹"+p+" નું છે."},
+  askMore:"બીજું કંઈ? તમે 'કોમ્બો બતાવો' અથવા 'બસ' પણ કહી શકો.",
+  removed:function(n){return n+" કાઢી નાખ્યું."},
+  emptyRemove:"અત્યારે તમારો ઓર્ડર ખાલી છે.",
+  combosList:"આજના સ્માર્ટ કોમ્બો: ",
+  needItems:"કાર્ટ ખાલી છે — પહેલા કંઈક ઉમેરો. 😊",
+  askAddr:"સરસ. ડિલિવરીનું સરનામું જણાવશો?",
+  gotAddr:"બરાબર. ઓર્ડર કન્ફર્મ કરું? (હા)",
+  confirmed:"ઓર્ડર કન્ફર્મ! 🎉",
+  confirmedMsg:function(t){return "કુલ ₹"+t+" GST સાથે. આશરે 35 મિનિટમાં પહોંચી જશે. બિલ WhatsApp પર મોકલ્યું. આભાર!"},
+  jain:function(n){return n+" — હા, જૈન વિકલ્પ ઉપલબ્ધ છે."},
+  notJain:function(n){return n+" જૈન નથી, પણ કિચન એડજસ્ટ કરી શકે. ઉમેરું?"},
+  recommend:"અમારા બેસ્ટસેલર છે પનીર બટર મસાલા, ગુજરાતી થાળી અને બટર ચિકન. કોઈ ઉમેરું?",
+  bye:"આભાર! 🙏",
+  voicehint:"🎙️ સાંભળું છું… ગુજરાતીમાં ઓર્ડર બોલો",
+  tapToTalk:"માઇક દબાવીને ગુજરાતીમાં બોલો",
+  noSR:"આ બ્રાઉઝરમાં વોઇસ સપોર્ટ નથી — કૃપા કરી ટાઇપ કરો અથવા Chrome અજમાવો.",
+  chips:["2 પનીર બટર મસાલા","4 બટર નાન ઉમેરો","કોમ્બો બતાવો","ઢોકળા જૈન છે?","બસ, કન્ફર્મ કરો"]
+ }
+};
+var SRLANG={en:"en-IN",hi:"hi-IN",gu:"gu-IN"};
+
+//================= NLU =================
+var NUM={"one":1,"two":2,"three":3,"four":4,"five":5,"six":6,"seven":7,"eight":8,"nine":9,"ten":10,"a":1,"an":1,"couple":2,"dozen":12,
+ "ek":1,"do":2,"teen":3,"char":4,"char ":4,"paanch":5,"panch":5,"chhe":6,"che":6,"saat":7,"aath":8,
+ "be":2,"tran":3,"paach":5,"chh":6,
+ "एक":1,"दो":2,"तीन":3,"चार":4,"पांच":5,"पाँच":5,"छह":6,
+ "એક":1,"બે":2,"ત્રણ":3,"ચાર":4,"પાંચ":5,"છ":6};
+function numFrom(tok){if(/^\d+$/.test(tok))return parseInt(tok,10);return NUM[tok]||null}
+function splitClauses(t){return t.split(/,|।|\band\b|\baur\b|\bane\b| અને | और |\bplus\b|\+/i).map(function(s){return s.trim()}).filter(Boolean)}
+function detectItemsInClause(cl){
+ var found=[];var low=cl.toLowerCase();
+ MENU.forEach(function(m){
+  var hit=m.m.find(function(al){return low.indexOf(al.toLowerCase())>=0||cl.indexOf(al)>=0});
+  if(hit){var idx=low.indexOf(hit.toLowerCase());if(idx<0)idx=cl.indexOf(hit);found.push({m:m,idx:idx,al:hit})}
+ });
+ // de-dupe overlaps: keep longest alias when two items overlap closely
+ found.sort(function(a,b){return a.idx-b.idx});
+ var out=[];found.forEach(function(f){var clash=out.find(function(o){return Math.abs(o.idx-f.idx)<4});if(clash){if(f.al.length>clash.al.length){out[out.indexOf(clash)]=f}}else out.push(f)});
+ // quantity: nearest number token in clause
+ var toks=cl.toLowerCase().replace(/[^\p{L}\p{N}\p{M}\s]/gu," ").split(/\s+/).filter(Boolean);
+ var qty=1;for(var i=0;i<toks.length;i++){var nn=numFrom(toks[i]);if(nn){qty=nn;break}}
+ return out.map(function(f){return{id:f.m.id,qty:qty}});
+}
+function has(t,arr){return arr.some(function(w){return t.indexOf(w)>=0})}
+function parse(text){
+ var t=text.toLowerCase().trim();
+ var res={items:[],intents:[]};
+ if(has(t,["jain","जैन","જૈન"]))res.intents.push("jain");
+ if(has(t,["price","cost","rate","kitna","kitne","ketla","ketlo","bhav","bhaav","kimat","किंमत","कितना","केटला","કેટલા","કિંમત"]))res.intents.push("price");
+ if(has(t,["combo","combos","deal","offer","special","कॉम्बो","કોમ્બો","डील","ऑफर"]))res.intents.push("combo");
+ if(has(t,["recommend","suggest","best","popular","famous","sujhav","સૂચન","सुझाव","batao","शानदार"]))res.intents.push("recommend");
+ if(has(t,["remove","cancel","hatao","nikal","hata","हटा","हटाओ","कैंसिल","કાઢ","રદ","nikalo"]))res.intents.push("remove");
+ if(has(t,["done","finish","that's all","thats all","bas","enough","final","confirm","order karo","complete","पूरा","बस","कन्फर्म","पूरा हो","બસ","કન્ફર્મ","પૂરું","order kar"]))res.intents.push("done");
+ if(/^(yes|yeah|yep|haan|ha|sure|ok|okay|yup|हाँ|हां|જી|હા|બરાબर|theek|thik|ठीक|બરાબર)\b/.test(t)||t==="y")res.intents.push("yes");
+ if(/^(no|nope|nahi|na|नहीं|ना|ના|नको)\b/.test(t))res.intents.push("no");
+ if(has(t,["hi","hello","namaste","namaskar","kem cho","kemcho","नमस्ते","नमस्कार","હેલો","નમસ્તે","કેમ છો"])&&t.length<16)res.intents.push("greet");
+ // items
+ splitClauses(text).forEach(function(cl){detectItemsInClause(cl).forEach(function(it){res.items.push(it)})});
+ return res;
+}
+
+//================= state + render =================
+var state={lang:"en",mode:"chat",cart:[],awaiting:null,pendingCombo:null,confirmed:false,listening:false};
+function inr(n){return"₹"+Math.round(n).toLocaleString("en-IN")}
+function tr(){return L[state.lang]}
+function cartAdd(id,qty){var i=state.cart.findIndex(function(c){return c.id===id&&c.kind==="item"});if(i<0)state.cart.push({kind:"item",id:id,qty:qty});else state.cart[i].qty+=qty;renderCart()}
+function cartAddCombo(c){state.cart.push({kind:"combo",id:c.hero.id,boost:c.boost.id,price:c.price,qty:1});renderCart()}
+function cartRemove(id){var i=state.cart.findIndex(function(c){return c.id===id});if(i>=0){state.cart.splice(i,1);renderCart();return MBY[id]}return null}
+function lineLabel(c){if(c.kind==="combo")return{name:MBY[c.id].n[state.lang]+" + "+MBY[c.boost].n[state.lang],em:MBY[c.id].em+MBY[c.boost].em,price:c.price};return{name:MBY[c.id].n[state.lang],em:MBY[c.id].em,price:MBY[c.id].price}}
+function bill(){var sub=0;state.cart.forEach(function(c){var p=c.kind==="combo"?c.price:MBY[c.id].price;sub+=p*c.qty});var gst=Math.round(sub*0.05);var del=sub>0&&sub<299?30:0;return{sub:sub,gst:gst,del:del,total:sub+gst+del}}
+function renderCart(){
+ var body=document.getElementById("pbody");
+ if(!state.cart.length){body.innerHTML='<div class="pempty">'+tr().needItems+'</div>';document.getElementById("bill").style.display="none";return}
+ body.innerHTML=state.cart.map(function(c){var L2=lineLabel(c);return '<div class="cl '+(c.kind==="combo"?"combo":"")+'"><span class="em">'+L2.em+'</span><div class="nm"><p>'+L2.name+'</p><small>'+inr(L2.price)+' × '+c.qty+'</small></div><span class="amt">'+inr(L2.price*c.qty)+'</span></div>'}).join("");
+ var b=bill();
+ var bl=document.getElementById("bill");bl.style.display="block";
+ bl.innerHTML='<div class="br"><span>Subtotal</span><span class="tab">'+inr(b.sub)+'</span></div>'+
+  '<div class="br"><span>GST 5%</span><span class="tab">'+inr(b.gst)+'</span></div>'+
+  '<div class="br"><span>Delivery</span><span class="tab">'+(b.del?inr(b.del):"FREE")+'</span></div>'+
+  '<div class="br t"><span>Total</span><span class="tab">'+inr(b.total)+'</span></div>';
+}
+var stream=document.getElementById("stream");
+function addMsg(who,text){var d=document.createElement("div");d.className="msg "+who;d.innerHTML='<span class="mi">'+(who==="bot"?"🤖":"🙂")+'</span><div class="bub">'+text+'</div>';stream.appendChild(d);stream.scrollTop=stream.scrollHeight;return d}
+function botSay(text,speak){
+ var tp=document.createElement("div");tp.className="msg bot";tp.innerHTML='<span class="mi">🤖</span><div class="typing"><span></span><span></span><span></span></div>';stream.appendChild(tp);stream.scrollTop=stream.scrollHeight;
+ setTimeout(function(){tp.remove();addMsg("bot",text);if(speak!==false)speak_(text)},Math.min(650,300+text.length*8));
+}
+function speak_(text){
+ if(!window.speechSynthesis)return;
+ try{var u=new SpeechSynthesisUtterance(text.replace(/[🙏🎉👍🙂🤖✨🎙️]/g,""));u.lang=SRLANG[state.lang];u.rate=1.02;
+ var vs=speechSynthesis.getVoices();var v=vs.find(function(x){return x.lang===SRLANG[state.lang]})||vs.find(function(x){return x.lang&&x.lang.indexOf(state.lang)===0});if(v)u.voice=v;
+ speechSynthesis.cancel();speechSynthesis.speak(u)}catch(e){}
+}
+
+//================= dialog engine =================
+function placeOrder(){
+ var b=bill();state.confirmed=true;
+ botSay(tr().confirmed+" "+tr().confirmedMsg(b.total));
+ var c=document.getElementById("conf");c.classList.add("on");
+ document.getElementById("confttl").textContent=tr().confirmed;
+ document.getElementById("confmsg").textContent="#SG"+Math.floor(100000+Math.random()*899999)+" · "+inr(b.total)+" · sent to the kitchen dashboard";
+ document.querySelector(".live2").innerHTML='<span style="color:var(--leaf);font-weight:700">✓ confirmed</span>';
+}
+function handle(text){
+ if(!text.trim())return;
+ addMsg("user",text);
+ state.confirmed=false;
+ var p=parse(text);
+ // address step
+ if(state.awaiting==="address"){state.awaiting=null;state.address=text;botSay(tr().gotAddr);state.awaiting="confirm";return}
+ // pending combo yes/no
+ if(state.pendingCombo){
+  if(p.intents.indexOf("yes")>=0||p.intents.indexOf("done")>=0){var c=state.pendingCombo;state.pendingCombo=null;cartAddCombo(c);botSay(tr().comboYes(c)+" "+tr().askMore);return}
+  if(p.intents.indexOf("no")>=0){state.pendingCombo=null;botSay(tr().comboNo+" "+tr().askMore);return}
+ }
+ // confirm step
+ if(state.awaiting==="confirm"&&(p.intents.indexOf("yes")>=0||p.intents.indexOf("done")>=0)){state.awaiting=null;placeOrder();return}
+ // intents without items
+ if(p.intents.indexOf("greet")>=0&&!p.items.length){botSay(tr().greet);return}
+ if(p.intents.indexOf("combo")>=0&&!p.items.length){
+  var list=Object.keys(comboFor).slice(0,3).map(function(k){var c=comboFor[k];return c.hero.n[state.lang]+" + "+c.boost.n[state.lang]+" (₹"+c.price+")"}).join("; ");
+  botSay(tr().combosList+list+". "+tr().askMore);return;
+ }
+ if(p.intents.indexOf("recommend")>=0&&!p.items.length){botSay(tr().recommend);return}
+ if(p.intents.indexOf("jain")>=0){
+  var jm=p.items[0]?MBY[p.items[0].id]:null;
+  if(jm){botSay(jm.jain?tr().jain(jm.n[state.lang]):tr().notJain(jm.n[state.lang]));if(jm.jain)return;state.pendingCombo=null}
+  else{botSay("Jain options include Khaman Dhokla, Crispy Corn, Masala Chaas and Kesar Shrikhand.");return}
+ }
+ if(p.intents.indexOf("price")>=0&&p.items.length){var pm=MBY[p.items[0].id];botSay(tr().price(pm.n[state.lang],pm.price));return}
+ if(p.intents.indexOf("remove")>=0){
+  if(p.items.length){var rm=cartRemove(p.items[0].id);botSay(rm?tr().removed(rm.n[state.lang]):tr().emptyRemove)}
+  else botSay(tr().emptyRemove);
+  return;
+ }
+ // add items
+ if(p.items.length){
+  var names=[];var lastHero=null;
+  p.items.forEach(function(it){cartAdd(it.id,it.qty);names.push(it.qty+" × "+MBY[it.id].n[state.lang]);if(comboFor[it.id])lastHero=it.id});
+  var reply=tr().added(p.items[0].qty,p.items.map(function(it){return MBY[it.id].n[state.lang]}).join(", "));
+  // offer a combo for a hero if its boost isn't already in cart
+  if(lastHero){var c=comboFor[lastHero];var boostIn=state.cart.some(function(x){return x.id===c.boost.id||(x.kind==="combo"&&x.boost===c.boost.id)});if(!boostIn){state.pendingCombo=c;botSay(reply+" "+tr().comboOffer(c));return}}
+  botSay(reply+" "+tr().askMore);return;
+ }
+ // done / confirm
+ if(p.intents.indexOf("done")>=0||p.intents.indexOf("yes")>=0){
+  if(!state.cart.length){botSay(tr().needItems);return}
+  if(!state.address){state.awaiting="address";botSay(tr().askAddr);return}
+  placeOrder();return;
+ }
+ // fallback
+ botSay(tr().cantFind);
+}
+
+//================= voice =================
+var SR=window.SpeechRecognition||window.webkitSpeechRecognition;var rec=null;
+function initRec(){if(!SR)return null;var r=new SR();r.continuous=false;r.interimResults=false;r.maxAlternatives=1;
+ r.onresult=function(e){var txt=e.results[0][0].transcript;document.getElementById("inp").value="";handle(txt)};
+ r.onend=function(){state.listening=false;updateMic()};
+ r.onerror=function(){state.listening=false;updateMic()};
+ return r;
+}
+function toggleMic(){
+ if(!SR){botSay(tr().noSR,false);return}
+ if(state.listening){try{rec.stop()}catch(e){}state.listening=false;updateMic();return}
+ rec=initRec();rec.lang=SRLANG[state.lang];try{rec.start();state.listening=true}catch(e){}updateMic();
+}
+function updateMic(){var m=document.getElementById("mic");m.classList.toggle("live",state.listening);
+ var vh=document.getElementById("voicehint");
+ if(state.mode==="voice"){vh.style.display="block";vh.textContent=state.listening?tr().voicehint:tr().tapToTalk}else vh.style.display="none";
+}
+
+//================= UI wiring =================
+function renderChrome(){
+ document.getElementById("langs").innerHTML=[["en","EN"],["hi","हिं"],["gu","ગુ"]].map(function(l){return '<button class="'+(state.lang===l[0]?"on":"")+'" onclick="setLang(\''+l[0]+'\')">'+l[1]+'</button>'}).join("");
+ document.getElementById("modes").innerHTML=[["chat","💬 Chat"],["voice","🎙️ Voice"]].map(function(m){return '<button class="'+(state.mode===m[0]?"on":"")+'" onclick="setMode(\''+m[0]+'\')">'+m[1]+'</button>'}).join("");
+ document.getElementById("inp").placeholder=tr().placeholder;
+ document.getElementById("chips").innerHTML=tr().chips.map(function(c){return '<button class="chip" onclick="chip(this)">'+c+'</button>'}).join("");
+ updateMic();
+}
+function setLang(l){state.lang=l;renderChrome();renderCart();botSay(tr().greet)}
+function setMode(m){state.mode=m;renderChrome();document.getElementById("callsub").textContent=m==="voice"?"Voice mode · tap mic to talk":"Chat mode · type to order"}
+function chip(el){handle(el.textContent)}
+function send(){var v=document.getElementById("inp").value;if(!v.trim())return;document.getElementById("inp").value="";handle(v)}
+document.getElementById("send").onclick=send;
+document.getElementById("mic").onclick=toggleMic;
+document.getElementById("inp").addEventListener("keydown",function(e){if(e.key==="Enter")send()});
+if(window.speechSynthesis)speechSynthesis.onvoiceschanged=function(){};
+renderChrome();renderCart();
+addMsg("bot",tr().greet);
+</script>
+</body>
+</html>

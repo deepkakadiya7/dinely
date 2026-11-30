@@ -1,0 +1,26 @@
+{
+  "restaurant": { "slug": "spice-garden", "name": "Spice Garden", "city": "Surat", "gst_rate": 0.05, "delivery_fee": 30, "free_delivery_above": 299 },
+  "items": [
+    { "id": "paneer-tikka", "name_en": "Paneer Tikka", "name_hi": "पनीर टिक्का", "name_gu": "પનીર ટિક્કા", "price": 249, "veg": true, "category": "Starters", "emoji": "🧀", "sold30d": 420, "jain": false },
+    { "id": "crispy-corn", "name_en": "Crispy Corn", "name_hi": "क्रिस्पी कॉर्न", "name_gu": "ક્રિસ્પી કોર્ન", "price": 179, "veg": true, "category": "Starters", "emoji": "🌽", "sold30d": 150, "jain": true },
+    { "id": "chicken-tikka", "name_en": "Chicken Tikka", "name_hi": "चिकन टिक्का", "name_gu": "ચિકન ટિક્કા", "price": 299, "veg": false, "category": "Starters", "emoji": "🍗", "sold30d": 380, "jain": false },
+    { "id": "guj-thali", "name_en": "Gujarati Thali", "name_hi": "गुजराती थाली", "name_gu": "ગુજરાતી થાળી", "price": 299, "veg": true, "category": "Gujarati", "emoji": "🍱", "sold30d": 510, "jain": false },
+    { "id": "khaman", "name_en": "Khaman Dhokla", "name_hi": "खमन ढोकला", "name_gu": "ખમણ ઢોકળા", "price": 99, "veg": true, "category": "Gujarati", "emoji": "🟨", "sold30d": 260, "jain": true },
+    { "id": "undhiyu", "name_en": "Undhiyu", "name_hi": "उंधियू", "name_gu": "ઊંધિયું", "price": 229, "veg": true, "category": "Gujarati", "emoji": "🥘", "sold30d": 140, "jain": false },
+    { "id": "pbm", "name_en": "Paneer Butter Masala", "name_hi": "पनीर बटर मसाला", "name_gu": "પનીર બટર મસાલા", "price": 269, "veg": true, "category": "Punjabi", "emoji": "🍛", "sold30d": 600, "jain": false },
+    { "id": "dal-makhani", "name_en": "Dal Makhani", "name_hi": "दाल मखनी", "name_gu": "દાલ મખની", "price": 219, "veg": true, "category": "Punjabi", "emoji": "🍲", "sold30d": 330, "jain": false },
+    { "id": "butter-chicken", "name_en": "Butter Chicken", "name_hi": "बटर चिकन", "name_gu": "બટર ચિકન", "price": 329, "veg": false, "category": "Punjabi", "emoji": "🥘", "sold30d": 450, "jain": false },
+    { "id": "naan", "name_en": "Butter Naan", "name_hi": "बटर नान", "name_gu": "બટર નાન", "price": 49, "veg": true, "category": "Breads", "emoji": "🫓", "sold30d": 900, "jain": false },
+    { "id": "jeera-rice", "name_en": "Jeera Rice", "name_hi": "जीरा राइस", "name_gu": "જીરા રાઈસ", "price": 149, "veg": true, "category": "Breads", "emoji": "🍚", "sold30d": 210, "jain": true },
+    { "id": "hakka", "name_en": "Veg Hakka Noodles", "name_hi": "हक्का नूडल्स", "name_gu": "હક્કા નૂડલ્સ", "price": 189, "veg": true, "category": "Chinese", "emoji": "🍜", "sold30d": 400, "jain": false },
+    { "id": "manchurian", "name_en": "Veg Manchurian", "name_hi": "वेज मंचूरियन", "name_gu": "વેજ મન્ચુરિયન", "price": 199, "veg": true, "category": "Chinese", "emoji": "🥟", "sold30d": 310, "jain": false },
+    { "id": "chilli-chicken", "name_en": "Chilli Chicken", "name_hi": "चिली चिकन", "name_gu": "ચિલી ચિકન", "price": 279, "veg": false, "category": "Chinese", "emoji": "🍗", "sold30d": 90, "jain": false },
+    { "id": "chaas", "name_en": "Masala Chaas", "name_hi": "मसाला छाछ", "name_gu": "મસાલા છાશ", "price": 49, "veg": true, "category": "Beverages", "emoji": "🥛", "sold30d": 350, "jain": true },
+    { "id": "lassi", "name_en": "Sweet Lassi", "name_hi": "मीठी लस्सी", "name_gu": "મીઠી લસ્સી", "price": 89, "veg": true, "category": "Beverages", "emoji": "🥤", "sold30d": 140, "jain": false },
+    { "id": "lime-soda", "name_en": "Fresh Lime Soda", "name_hi": "लाइम सोडा", "name_gu": "લાઇમ સોડા", "price": 79, "veg": true, "category": "Beverages", "emoji": "🍋", "sold30d": 65, "jain": true },
+    { "id": "chai", "name_en": "Masala Chai", "name_hi": "मसाला चाय", "name_gu": "મસાલા ચા", "price": 39, "veg": true, "category": "Beverages", "emoji": "☕", "sold30d": 180, "jain": false },
+    { "id": "gulab-jamun", "name_en": "Gulab Jamun", "name_hi": "गुलाब जामुन", "name_gu": "ગુલાબ જાંબુ", "price": 89, "veg": true, "category": "Desserts", "emoji": "🍡", "sold30d": 230, "jain": false },
+    { "id": "shrikhand", "name_en": "Kesar Shrikhand", "name_hi": "केसर श्रीखंड", "name_gu": "કેસર શ્રીખંડ", "price": 119, "veg": true, "category": "Desserts", "emoji": "🍨", "sold30d": 45, "jain": true },
+    { "id": "kulfi", "name_en": "Malai Kulfi", "name_hi": "मलाई कुल्फी", "name_gu": "મલાઈ કુલ્ફી", "price": 99, "veg": true, "category": "Desserts", "emoji": "🍦", "sold30d": 75, "jain": false }
+  ]
+}
