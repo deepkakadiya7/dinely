@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
 import { Check } from "lucide-react";
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import { inr, loadOrders, Order, ORDER_STAGES } from "@/lib/orders";
 
-export default function OrderPage() {
-  const { id } = useParams<{ id: string }>();
+function OrderView() {
+  const params = useSearchParams();
+  const id = params.get("id") ?? "";
   const [order, setOrder] = useState<Order | null | undefined>(undefined);
   const [now, setNow] = useState(() => Date.now());
 
@@ -85,5 +86,13 @@ export default function OrderPage() {
       <p className="mt-4 text-xs text-muted">Demo mode: status updates are simulated. In the live version, the kitchen updates them from the dashboard.</p>
       <Link href="/" className="mt-6 inline-block font-semibold text-saffron-dark underline">Order more</Link>
     </div>
+  );
+}
+
+export default function OrderPage() {
+  return (
+    <Suspense fallback={null}>
+      <OrderView />
+    </Suspense>
   );
 }

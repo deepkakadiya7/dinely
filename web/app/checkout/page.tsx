@@ -47,7 +47,7 @@ export default function CheckoutPage() {
       bill,
     });
     clear();
-    router.push(`/order/${id}`);
+    router.push(`/order?id=${id}`);
   }
 
   if (!lines.length && !placing) {

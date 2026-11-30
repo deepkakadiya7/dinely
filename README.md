@@ -15,9 +15,15 @@ restro-ai/
 | Phase | Scope | Status |
 |---|---|---|
 | 1 | Demo restaurant website: multilingual menu, smart combos, cart, checkout, order tracking, table booking | ✅ Done |
-| 2 | Restaurant dashboard (live orders, analytics, combo engine on real data) + Supabase | ⏳ Next |
-| 3 | AI voice agent (browser call demo → real phone number via Exotel/Twilio) | Planned |
+| 2 | Restaurant owner dashboard: live orders/KOT, AI call center, combo engine, sales analytics, forecast, CRM, offers, reviews, settings | ✅ Done |
+| 3 | AI voice agent (browser call demo → real phone number via Exotel/Twilio) + Supabase live data | ⏳ Next |
 | 4 | Super admin portal: multi-restaurant onboarding, plans, usage, billing | Planned |
+
+### Dashboard (Phase 2)
+
+The owner dashboard lives at `web/public/dashboard/` and is served at **`/dashboard/`** on the deployed site (e.g. `restro-ai.vercel.app/dashboard/`). It is a self-contained page that currently runs on realistic computed demo data (30 days of generated orders, calls, customers and reviews). In Phase 3 the same screens read live data from Supabase.
+
+Modules: Overview · Live Orders (KOT board) · AI Call Center (logs + transcripts) · AI Combo Engine · Sales Analytics (trend, top/slow items, demand forecast, day×hour heatmap) · Menu Manager · Customers (CRM) · Offers · Reviews (sentiment) · Agent & Settings.
 
 ## Run locally
 
