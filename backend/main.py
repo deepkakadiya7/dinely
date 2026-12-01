@@ -27,7 +27,7 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 from sqlalchemy import select, update
@@ -61,6 +61,46 @@ app.add_middleware(
 def _need_db():
     if db.SessionLocal is None:
         raise HTTPException(503, "DATABASE_URL not configured")
+
+
+# ---- shared auth helpers ----
+AUTH_SECRET = os.getenv("AUTH_SECRET", "restro-ai-dev-secret-change-me")
+
+
+def _hash_pw(pw: str, salt: str | None = None) -> str:
+    salt = salt or secrets.token_hex(8)
+    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
+    return f"{salt}${h}"
+
+
+def _verify_pw(pw: str, stored: str) -> bool:
+    try:
+        salt, h = stored.split("$", 1)
+    except ValueError:
+        return False
+    calc = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
+    return hmac.compare_digest(calc, h)
+
+
+def _admin_token(username: str) -> str:
+    msg = "admin|" + username
+    sig = hmac.new(AUTH_SECRET.encode(), msg.encode(), hashlib.sha256).hexdigest()[:24]
+    return base64.urlsafe_b64encode(f"{msg}|{sig}".encode()).decode()
+
+
+async def require_admin(x_admin_token: str = Header(None)):
+    """Guards every /api/admin/* data endpoint. Token issued by /api/admin/login."""
+    if not x_admin_token:
+        raise HTTPException(401, "admin authentication required")
+    try:
+        raw = base64.urlsafe_b64decode(x_admin_token.encode()).decode()
+        _, username, sig = raw.split("|")
+    except Exception:
+        raise HTTPException(401, "invalid admin token")
+    expect = hmac.new(AUTH_SECRET.encode(), ("admin|" + username).encode(), hashlib.sha256).hexdigest()[:24]
+    if not hmac.compare_digest(sig, expect):
+        raise HTTPException(401, "invalid admin token")
+    return username
 
 
 async def seed_if_empty() -> None:
@@ -287,9 +327,48 @@ async def set_status(code: str, body: StatusIn):
 
 
 # ---------- super-admin (platform owner) ----------
-# NOTE: these are open in the demo. In production, protect them behind admin auth.
+class AdminCredIn(BaseModel):
+    username: str
+    password: str
+
+
+@app.get("/api/admin/exists")
+async def admin_exists():
+    if db.SessionLocal is None:
+        return {"exists": False}
+    async with db.SessionLocal() as s:
+        n = (await s.execute(select(db.AdminUser))).scalars().first()
+        return {"exists": n is not None}
+
+
+@app.post("/api/admin/setup")
+async def admin_setup(body: AdminCredIn):
+    """First-run: create the single platform admin. Locked once one exists."""
+    _need_db()
+    user = body.username.strip()
+    if len(user) < 3 or len(body.password) < 6:
+        raise HTTPException(400, "username min 3 chars, password min 6 chars")
+    async with db.SessionLocal() as s:
+        if (await s.execute(select(db.AdminUser))).scalars().first():
+            raise HTTPException(409, "admin already configured")
+        s.add(db.AdminUser(username=user, pw_hash=_hash_pw(body.password)))
+        await s.commit()
+    return {"token": _admin_token(user), "username": user}
+
+
+@app.post("/api/admin/login")
+async def admin_login(body: AdminCredIn):
+    _need_db()
+    user = body.username.strip()
+    async with db.SessionLocal() as s:
+        admin = (await s.execute(select(db.AdminUser).where(db.AdminUser.username == user))).scalar_one_or_none()
+        if not admin or not _verify_pw(body.password, admin.pw_hash):
+            raise HTTPException(401, "invalid username or password")
+    return {"token": _admin_token(user), "username": user}
+
+
 @app.get("/api/admin/stats")
-async def admin_stats():
+async def admin_stats(_admin: str = Depends(require_admin)):
     if db.SessionLocal is None:
         return {"configured": False, "restaurants": 0, "orders": 0, "revenue": 0}
     async with db.SessionLocal() as s:
@@ -300,7 +379,7 @@ async def admin_stats():
 
 
 @app.get("/api/admin/restaurants")
-async def admin_restaurants():
+async def admin_restaurants(_admin: str = Depends(require_admin)):
     if db.SessionLocal is None:
         return {"restaurants": []}
     async with db.SessionLocal() as s:
@@ -314,7 +393,7 @@ async def admin_restaurants():
 
 
 @app.post("/api/admin/restaurants")
-async def admin_create_restaurant(body: RestaurantIn):
+async def admin_create_restaurant(body: RestaurantIn, _admin: str = Depends(require_admin)):
     _need_db()
     import re as _re
     slug = body.slug or _re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")
@@ -338,24 +417,6 @@ async def admin_create_restaurant(body: RestaurantIn):
 
 
 # ---------- owner auth (restaurant self-serve login) ----------
-AUTH_SECRET = os.getenv("AUTH_SECRET", "restro-ai-dev-secret-change-me")
-
-
-def _hash_pw(pw: str, salt: str | None = None) -> str:
-    salt = salt or secrets.token_hex(8)
-    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
-    return f"{salt}${h}"
-
-
-def _verify_pw(pw: str, stored: str) -> bool:
-    try:
-        salt, h = stored.split("$", 1)
-    except ValueError:
-        return False
-    calc = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
-    return hmac.compare_digest(calc, h)
-
-
 def _make_token(email: str, slug: str) -> str:
     msg = f"{email}|{slug}"
     sig = hmac.new(AUTH_SECRET.encode(), msg.encode(), hashlib.sha256).hexdigest()[:24]

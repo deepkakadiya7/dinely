@@ -139,6 +139,7 @@
 
 <script>
 var API="https://restro-ai-api.onrender.com";
+var ADMIN_TOKEN=(function(){try{return localStorage.getItem("restroai_admin_token")||""}catch(e){return""}})();
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 var rnd=mulberry32(77240101);
 function ri(a,b){return Math.floor(rnd()*(b-a+1))+a}
@@ -180,7 +181,8 @@ function totalMins(){return tenants.reduce(function(s,t){return s+t.callMins},0)
 // ---- live backend ----
 async function loadLive(){
  try{
-  var res=await fetch(API+"/api/admin/restaurants");
+  var res=await fetch(API+"/api/admin/restaurants",{headers:{"X-Admin-Token":ADMIN_TOKEN}});
+  if(res.status===401){logout();return;}
   if(res.ok){var j=await res.json();
    (j.restaurants||[]).forEach(function(r){
     var t=tenants.find(function(x){return x.slug===r.slug});
@@ -233,7 +235,7 @@ function icon(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentCol
 function renderNav(){
  var h='<div class="brand"><div class="mark">⚡</div><div><b>RestroAI</b><small>Super Admin · Platform</small></div></div><div class="navscroll"><div class="navlbl">Platform</div>';
  NAV.forEach(function(n){h+='<button class="navitem '+(state.view===n.id?"on":"")+'" onclick="goView(\''+n.id+'\')">'+icon(n.ic)+'<span>'+n.label+'</span></button>'});
- h+='</div><div class="navfoot">'+tenants.length+' restaurants · MRR '+inrk(mrr())+'<br>Your SaaS control panel</div>';
+ h+='</div><div class="navfoot">'+tenants.length+' restaurants · MRR '+inrk(mrr())+'<br><button onclick="logout()" style="color:#a99fce;background:none;border:none;cursor:pointer;padding:0;margin-top:6px;font-size:11px;text-decoration:underline">Log out</button></div>';
  document.getElementById("sidebar").innerHTML=h;
 }
 var TITLES={overview:["Platform Overview","How your whole RestroAI business is doing"],restaurants:["Restaurants","Every restaurant on your platform"],plans:["Plans & Billing","Subscriptions and recurring revenue"],usage:["Usage","AI minutes, orders & cost per restaurant"],agents:["Agent Config","Riya's number, language & voice per restaurant"],analytics:["Platform Analytics","Growth, revenue & call volume"],settings:["Platform Settings","Your RestroAI account"]};
@@ -362,14 +364,53 @@ async function submitOnboard(){
  if(!name){document.getElementById("onbMsg").innerHTML='<span style="color:var(--crit)">Please enter a restaurant name.</span>';return}
  var btn=document.getElementById("onbGo");btn.textContent="Creating…";btn.disabled=true;
  var created=null;
- try{var res=await fetch(API+"/api/admin/restaurants",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name,city:city})});
+ try{var res=await fetch(API+"/api/admin/restaurants",{method:"POST",headers:{"Content-Type":"application/json","X-Admin-Token":ADMIN_TOKEN},body:JSON.stringify({name:name,city:city})});
   if(res.ok)created=await res.json();else{var e=await res.json().catch(function(){return{}});document.getElementById("onbMsg").innerHTML='<span style="color:var(--crit)">'+(e.detail||"Could not create (is the backend awake?)")+'</span>';btn.textContent="Create restaurant";btn.disabled=false;return;}
  }catch(err){document.getElementById("onbMsg").innerHTML='<span style="color:var(--crit)">Backend unreachable — try again in a moment.</span>';btn.textContent="Create restaurant";btn.disabled=false;return;}
  tenants.push({slug:created.slug,name:created.name,city:created.city||city,em:"🍽️",plan:onb.plan,status:"trial",orders:0,revenue:0,callMins:0,aiCost:0,joined:0,number:"— assign —",feat:{combos:onb.plan!=="Basic",crm:onb.plan==="Enterprise",whatsapp:true},real:true});
  closeModal();state.view="restaurants";render();
 }
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closeModal()});
-render();loadLive();
+
+// ---- admin auth gate ----
+function logout(){try{localStorage.removeItem("restroai_admin_token")}catch(e){}ADMIN_TOKEN="";location.reload();}
+function showAuth(mode){
+ var el=document.getElementById("authgate")||document.createElement("div");el.id="authgate";
+ el.style.cssText="position:fixed;inset:0;z-index:100;background:#1b1430;display:flex;align-items:center;justify-content:center;padding:20px";
+ el.innerHTML='<div style="width:100%;max-width:400px;background:#fffdf9;border-radius:18px;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.4)">'+
+  '<div style="text-align:center"><div style="width:48px;height:48px;border-radius:13px;background:linear-gradient(135deg,var(--indigo),var(--chili));display:inline-flex;align-items:center;justify-content:center;font-size:24px">⚡</div>'+
+  '<h1 style="font-size:20px;font-weight:800;margin-top:12px">'+(mode==="setup"?"Set up admin access":"Admin login")+'</h1>'+
+  '<p style="font-size:13px;color:var(--muted);margin-top:3px">'+(mode==="setup"?"Create your platform login — one time only.":"RestroAI platform control panel")+'</p></div>'+
+  '<div style="display:flex;flex-direction:column;gap:12px;margin-top:18px">'+
+  '<input id="auU" class="inp" placeholder="Username" autocomplete="username">'+
+  '<input id="auP" type="password" class="inp" placeholder="Password'+(mode==="setup"?" (min 6 characters)":"")+'" autocomplete="'+(mode==="setup"?"new-password":"current-password")+'">'+
+  '<div id="auMsg" style="color:var(--crit);font-size:12.5px;min-height:16px"></div>'+
+  '<button class="btn btn-p" id="auGo" style="justify-content:center">'+(mode==="setup"?"Create admin":"Log in")+'</button>'+
+  '</div></div>';
+ if(!el.parentNode)document.body.appendChild(el);
+ document.getElementById("auGo").onclick=function(){doAuth(mode)};
+ document.getElementById("auP").addEventListener("keydown",function(e){if(e.key==="Enter")doAuth(mode)});
+ document.getElementById("auU").focus();
+}
+function doAuth(mode){
+ var u=document.getElementById("auU").value.trim(),p=document.getElementById("auP").value;
+ var msg=document.getElementById("auMsg"),btn=document.getElementById("auGo");
+ if(!u||!p){msg.textContent="Enter username and password.";return;}
+ btn.disabled=true;btn.textContent="…";
+ fetch(API+"/api/admin/"+(mode==="setup"?"setup":"login"),{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({username:u,password:p})})
+  .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+  .then(function(res){
+    if(!res.ok){msg.textContent=res.j.detail||"Login failed.";btn.disabled=false;btn.textContent=(mode==="setup"?"Create admin":"Log in");return;}
+    ADMIN_TOKEN=res.j.token;try{localStorage.setItem("restroai_admin_token",ADMIN_TOKEN)}catch(e){}
+    var g=document.getElementById("authgate");if(g)g.remove();
+    render();loadLive();
+  }).catch(function(){msg.textContent="Server is waking up — try again in a moment.";btn.disabled=false;btn.textContent=(mode==="setup"?"Create admin":"Log in");});
+}
+function boot(){
+ if(ADMIN_TOKEN){render();loadLive();return;}
+ fetch(API+"/api/admin/exists").then(function(r){return r.json()}).then(function(d){showAuth(d.exists?"login":"setup")}).catch(function(){showAuth("login")});
+}
+boot();
 </script>
 </body>
 </html>
