@@ -16,9 +16,14 @@ but order/menu endpoints return 503.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
+import hmac
 import json
 import os
 import random
+import re
+import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -74,6 +79,32 @@ async def seed_if_empty() -> None:
         await s.commit()
 
 
+# Per-tenant menu + config, cached. Any restaurant's widget/agent resolves through here;
+# falls back to the default demo menu when the slug or DB is unavailable.
+_MENU_BY_SLUG: dict = {}
+
+
+async def menu_for(slug: str):
+    if slug in _MENU_BY_SLUG:
+        return _MENU_BY_SLUG[slug]
+    if db.SessionLocal is None:
+        return MENU_CACHE, R
+    async with db.SessionLocal() as s:
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none()
+        if not rest:
+            return MENU_CACHE, R
+        rows = (await s.execute(select(db.MenuItem).where(
+            db.MenuItem.restaurant_id == rest.id, db.MenuItem.available == True))).scalars().all()  # noqa: E712
+        items = [{"id": m.id, "name_en": m.name_en, "name_hi": m.name_hi, "name_gu": m.name_gu,
+                  "price": m.price, "veg": m.veg, "jain": m.jain, "category": m.category,
+                  "emoji": m.emoji, "sold30d": m.sold30d} for m in rows]
+        cfg = {"slug": rest.slug, "name": rest.name, "city": rest.city, "gst_rate": rest.gst_rate,
+               "delivery_fee": rest.delivery_fee, "free_delivery_above": rest.free_delivery_above}
+        result = (items or MENU_CACHE, cfg)
+        _MENU_BY_SLUG[slug] = result
+        return result
+
+
 # ---------- schemas ----------
 class CartLine(BaseModel):
     kind: str = "item"
@@ -86,6 +117,7 @@ class CartLine(BaseModel):
 class ChatIn(BaseModel):
     message: str
     lang: str = "en"
+    restaurant: str = "spice-garden"
     cart: list[CartLine] = []
     awaiting: str | None = None
     pending_combo: str | None = None
@@ -139,15 +171,16 @@ async def menu(restaurant: str = "spice-garden"):
 
 @app.post("/api/agent/chat")
 async def agent_chat(body: ChatIn):
-    """One conversational turn. Stateless: client echoes cart + context back each turn."""
+    """One conversational turn, scoped to body.restaurant. Stateless: client echoes cart + context each turn."""
+    items, cfg = await menu_for(body.restaurant)
     cart = [l.model_dump(exclude_none=True) for l in body.cart]
     ctx = {"awaiting": body.awaiting, "pending_combo": body.pending_combo, "address": body.address}
-    out = agent_mod.respond(body.message, body.lang, MENU_CACHE, cart, ctx)
-    bill = agent_mod.price_cart(out["cart"], MENU_CACHE, R["gst_rate"], R["delivery_fee"], R["free_delivery_above"])
+    out = agent_mod.respond(body.message, body.lang, items, cart, ctx)
+    bill = agent_mod.price_cart(out["cart"], items, cfg["gst_rate"], cfg["delivery_fee"], cfg["free_delivery_above"])
     placed = None
     reply = out["reply"]
     if out.get("done"):
-        placed = await _place_order_from_cart(out["cart"], body, body.address or "")
+        placed = await _place_order_from_cart(out["cart"], body.restaurant, body.lang, items, cfg, body.address or "")
         lang = body.lang if body.lang in agent_mod.CONFIRMED else "en"
         reply = agent_mod.CONFIRMED[lang].format(total=placed["total"], code=placed["code"])
     return {
@@ -161,15 +194,17 @@ async def agent_chat(body: ChatIn):
     }
 
 
-async def _place_order_from_cart(cart, body: ChatIn, address: str):
-    code = "SG" + str(random.randint(100000, 999999))
-    bill = agent_mod.price_cart(cart, MENU_CACHE, R["gst_rate"], R["delivery_fee"], R["free_delivery_above"])
+async def _place_order_from_cart(cart, slug: str, lang: str, items, cfg, address: str):
+    code = "RA" + str(random.randint(100000, 999999))
+    bill = agent_mod.price_cart(cart, items, cfg["gst_rate"], cfg["delivery_fee"], cfg["free_delivery_above"])
     if db.SessionLocal is None:
         return {"code": code, **bill, "persisted": False}
-    by_id = {m["id"]: m for m in MENU_CACHE}
+    by_id = {m["id"]: m for m in items}
     async with db.SessionLocal() as s:
-        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == "spice-garden"))).scalar_one()
-        order = db.Order(code=code, restaurant_id=rest.id, address=address, source="ai-call", lang=body.lang,
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none()
+        if not rest:
+            return {"code": code, **bill, "persisted": False}
+        order = db.Order(code=code, restaurant_id=rest.id, address=address, source="ai-call", lang=lang,
                          subtotal=bill["subtotal"], gst=bill["gst"], delivery=bill["delivery"], total=bill["total"])
         s.add(order)
         await s.flush()
@@ -189,10 +224,11 @@ async def _place_order_from_cart(cart, body: ChatIn, address: str):
 @app.post("/api/orders")
 async def create_order(body: OrderIn):
     _need_db()
-    by_id = {m["id"]: m for m in MENU_CACHE}
+    items, cfg = await menu_for(body.restaurant)
+    by_id = {m["id"]: m for m in items}
     cart = [l.model_dump(exclude_none=True) for l in body.lines]
-    bill = agent_mod.price_cart(cart, MENU_CACHE, R["gst_rate"], R["delivery_fee"], R["free_delivery_above"])
-    code = "SG" + str(random.randint(100000, 999999))
+    bill = agent_mod.price_cart(cart, items, cfg["gst_rate"], cfg["delivery_fee"], cfg["free_delivery_above"])
+    code = "RA" + str(random.randint(100000, 999999))
     async with db.SessionLocal() as s:
         rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == body.restaurant))).scalar_one_or_none()
         if not rest:
@@ -299,6 +335,82 @@ async def admin_create_restaurant(body: RestaurantIn):
                                   category=m["category"], emoji=m["emoji"], sold30d=m["sold30d"]))
         await s.commit()
     return {"slug": slug, "name": body.name, "city": body.city, "orders": 0, "revenue": 0}
+
+
+# ---------- owner auth (restaurant self-serve login) ----------
+AUTH_SECRET = os.getenv("AUTH_SECRET", "restro-ai-dev-secret-change-me")
+
+
+def _hash_pw(pw: str, salt: str | None = None) -> str:
+    salt = salt or secrets.token_hex(8)
+    h = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
+    return f"{salt}${h}"
+
+
+def _verify_pw(pw: str, stored: str) -> bool:
+    try:
+        salt, h = stored.split("$", 1)
+    except ValueError:
+        return False
+    calc = hashlib.pbkdf2_hmac("sha256", pw.encode(), salt.encode(), 100_000).hex()
+    return hmac.compare_digest(calc, h)
+
+
+def _make_token(email: str, slug: str) -> str:
+    msg = f"{email}|{slug}"
+    sig = hmac.new(AUTH_SECRET.encode(), msg.encode(), hashlib.sha256).hexdigest()[:24]
+    return base64.urlsafe_b64encode(f"{msg}|{sig}".encode()).decode()
+
+
+class SignupIn(BaseModel):
+    restaurant_name: str
+    city: str = ""
+    email: str
+    password: str
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+@app.post("/api/auth/signup")
+async def signup(body: SignupIn):
+    _need_db()
+    if len(body.password) < 6:
+        raise HTTPException(400, "password must be at least 6 characters")
+    slug = re.sub(r"[^a-z0-9]+", "-", body.restaurant_name.lower()).strip("-")
+    if not slug:
+        raise HTTPException(400, "invalid restaurant name")
+    email = body.email.strip().lower()
+    async with db.SessionLocal() as s:
+        if (await s.execute(select(db.Owner).where(db.Owner.email == email))).scalar_one_or_none():
+            raise HTTPException(409, "an account with this email already exists")
+        if (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none():
+            raise HTTPException(409, "a restaurant with this name already exists")
+        rest = db.Restaurant(slug=slug, name=body.restaurant_name, city=body.city, gst_rate=0.05,
+                             delivery_fee=30, free_delivery_above=299)
+        s.add(rest)
+        await s.flush()
+        for m in SEED["items"]:  # start every new restaurant with a starter menu they can edit
+            s.add(db.MenuItem(restaurant_id=rest.id, id=m["id"], name_en=m["name_en"], name_hi=m["name_hi"],
+                              name_gu=m["name_gu"], price=m["price"], veg=m["veg"], jain=m.get("jain", False),
+                              category=m["category"], emoji=m["emoji"], sold30d=0))
+        s.add(db.Owner(email=email, pw_hash=_hash_pw(body.password), restaurant_id=rest.id))
+        await s.commit()
+    return {"token": _make_token(email, slug), "restaurant": slug, "name": body.restaurant_name, "email": email}
+
+
+@app.post("/api/auth/login")
+async def login(body: LoginIn):
+    _need_db()
+    email = body.email.strip().lower()
+    async with db.SessionLocal() as s:
+        owner = (await s.execute(select(db.Owner).where(db.Owner.email == email))).scalar_one_or_none()
+        if not owner or not _verify_pw(body.password, owner.pw_hash):
+            raise HTTPException(401, "invalid email or password")
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.id == owner.restaurant_id))).scalar_one()
+    return {"token": _make_token(email, rest.slug), "restaurant": rest.slug, "name": rest.name, "email": email}
 
 
 @app.post("/api/voice/exotel")

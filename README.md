@@ -19,6 +19,15 @@ restro-ai/
 | 3 | AI ordering agent (Riya): browser **voice + chat** demo, multilingual order understanding, combo upselling; FastAPI + Neon backend | ✅ Done (real phone calls via Exotel = next) |
 | 4 | Super-admin portal: multi-restaurant onboarding (creates real tenants), plans & billing, usage, agent config, platform analytics | ✅ Done |
 
+### Self-serve SaaS: embeddable widget + per-tenant pages + owner login (Phase 5a)
+
+Turns RestroAI into a product restaurants sign up for themselves:
+- **`web/public/widget.js`** — a one-line embeddable chat+voice agent (Shadow-DOM isolated) any restaurant pastes into their own site: `<script src="…/widget.js" data-r="their-slug"></script>`. Scoped to that restaurant's menu via `/api/agent/chat?restaurant=slug`.
+- **`web/public/embed-demo/`** — a sample restaurant site ("Volcano Pizzeria") showing the widget installed.
+- **`web/public/store/?r=slug`** — a hosted ordering page (menu from the backend + the widget) for restaurants without a website.
+- **`web/public/login/`** — owner sign-up/login (`/api/auth/signup`, `/api/auth/login`, pbkdf2-hashed passwords). Signup creates a real tenant with a starter menu and hands back the embed snippet + hosted-page link.
+- Backend is now fully per-tenant: the agent, ordering and menu all resolve by restaurant slug.
+
 ### Super-admin portal (Phase 4)
 
 The platform owner's control panel lives at `web/public/admin/` and is served at **`/admin/`**. It shows platform MRR/ARR, all restaurants, plans (Basic/Pro/Enterprise) and billing, per-restaurant AI usage and cost, agent config, and growth analytics. **Onboarding a restaurant creates a real multi-tenant row** via `POST /api/admin/restaurants` (with a seeded menu), so each new restaurant immediately has its own website, dashboard and AI agent. Admin endpoints (`/api/admin/stats`, `/api/admin/restaurants`) are open in the demo — protect them behind admin auth in production.

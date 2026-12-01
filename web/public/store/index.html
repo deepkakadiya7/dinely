@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Order online · RestroAI</title>
+<style>
+  :root{--saffron:#e8891c;--saffron-dark:#c96f0b;--ink:#2a1f1a;--muted:#7a6a5f;--line:#eadfce;--cream:#fbf6ee;--leaf:#2f7d4a;--chili:#b8322a}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans","Noto Sans Gujarati","Noto Sans Devanagari",sans-serif}
+  body{background:var(--cream);color:var(--ink);line-height:1.5}
+  .wrap{max-width:860px;margin:0 auto;padding:0 16px}
+  header{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:5}
+  .hd{display:flex;align-items:center;gap:12px;height:66px}
+  .m{width:42px;height:42px;border-radius:12px;background:linear-gradient(135deg,var(--saffron),var(--chili));display:flex;align-items:center;justify-content:center;font-size:22px}
+  .hd b{font-size:19px;font-weight:800}.hd small{display:block;font-size:12px;color:var(--muted);font-weight:400}
+  .hero{background:linear-gradient(135deg,#fff6e9,#fde8e0);padding:28px 0}
+  .hero h1{font-size:26px;font-weight:800}.hero p{color:var(--muted);margin-top:4px}
+  .cta{margin-top:16px;display:inline-flex;align-items:center;gap:8px;height:46px;padding:0 20px;border-radius:12px;background:var(--saffron);color:#fff;font-weight:700;border:none;cursor:pointer;font-size:15px}
+  .tabs{display:flex;gap:8px;overflow-x:auto;padding:14px 0 6px;position:sticky;top:66px;background:var(--cream);z-index:4}
+  .tabs::-webkit-scrollbar{height:0}
+  .tab{flex:none;border:1px solid var(--line);background:#fff;border-radius:999px;padding:7px 14px;font-size:13.5px;cursor:pointer;color:var(--muted)}
+  .tab.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+  .cath{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 0 10px}
+  .item{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:10px}
+  .item .em{width:60px;height:60px;flex:none;border-radius:12px;background:var(--cream);display:flex;align-items:center;justify-content:center;font-size:28px}
+  .item .mid{flex:1;min-width:0}
+  .veg{display:inline-block;width:13px;height:13px;border:1.5px solid;border-radius:3px;position:relative;vertical-align:middle}
+  .veg i{position:absolute;inset:3px;border-radius:999px}
+  .item h3{font-size:15px;font-weight:700;margin-top:3px}
+  .item .pr{font-size:14px;font-weight:700;margin-top:3px}
+  .loading,.err{text-align:center;color:var(--muted);padding:60px 16px}
+  footer{text-align:center;color:var(--muted);font-size:12px;padding:28px 16px 90px}
+</style>
+</head>
+<body>
+  <header><div class="wrap hd"><span class="m" id="emoji">🍽️</span><div><b id="rname">Loading…</b><small id="rcity">RestroAI store</small></div></div></header>
+  <div class="hero"><div class="wrap"><h1 id="htitle">Order online</h1><p id="hsub">Order by chat or voice — in Gujarati, Hindi or English.</p>
+    <button class="cta" id="aiBtn">🎙️ Order with AI</button></div></div>
+  <div class="wrap">
+    <div class="tabs" id="tabs"></div>
+    <div id="menu"><div class="loading">Loading menu…</div></div>
+  </div>
+  <footer>Powered by <b>RestroAI</b> · This is a hosted ordering page for the restaurant above.</footer>
+
+<script>
+var params=new URLSearchParams(location.search);
+var R=params.get("r")||"spice-garden";
+var API="https://restro-ai-api.onrender.com";
+var LANG="en";
+function inr(n){return"₹"+Math.round(n).toLocaleString("en-IN")}
+function vegMark(v){var c=v?"#2f7d4a":"#a0371f";return '<span class="veg" style="border-color:'+c+'">'+(v?'<i style="background:'+c+'"></i>':'<i style="inset:auto;left:2px;bottom:2px;width:0;height:0;border-left:4px solid transparent;border-right:4px solid transparent;border-bottom:7px solid '+c+';border-radius:0"></i>')+'</span>'}
+var state={cat:"all",items:[],cats:[]};
+
+fetch(API+"/api/menu?restaurant="+encodeURIComponent(R)).then(function(r){if(!r.ok)throw 0;return r.json()}).then(function(d){
+  var rest=d.restaurant||{};var items=d.items||[];
+  document.getElementById("rname").textContent=rest.name||"Restaurant";
+  document.getElementById("rcity").textContent=(rest.city||"")+" · order online";
+  document.getElementById("htitle").textContent=(rest.name||"Our")+" — order online";
+  document.title=(rest.name||"Order")+" · order online";
+  state.items=items;
+  var order=["Starters","Gujarati","Punjabi","Breads","Chinese","Beverages","Desserts"];
+  var present=[];order.forEach(function(c){if(items.some(function(i){return i.category===c}))present.push(c)});
+  items.forEach(function(i){if(present.indexOf(i.category)<0)present.push(i.category)});
+  state.cats=present;renderTabs();renderMenu();
+  // load the widget scoped to this restaurant
+  var s=document.createElement("script");s.src="/widget.js";s.setAttribute("data-r",R);document.body.appendChild(s);
+}).catch(function(){
+  document.getElementById("menu").innerHTML='<div class="err">Couldn\'t load this restaurant\'s menu.<br>The server may be waking up — refresh in a moment.</div>';
+  document.getElementById("rname").textContent="Restaurant";
+});
+
+function renderTabs(){
+  var t='<button class="tab '+(state.cat==="all"?"on":"")+'" onclick="setCat(\'all\')">All</button>';
+  t+=state.cats.map(function(c){return '<button class="tab '+(state.cat===c?"on":"")+'" onclick="setCat(\''+c+'\')">'+c+'</button>'}).join("");
+  document.getElementById("tabs").innerHTML=t;
+}
+function setCat(c){state.cat=c;renderTabs();renderMenu()}
+function nm(i){return i["name_"+LANG]||i.name_en}
+function renderMenu(){
+  var cats=state.cat==="all"?state.cats:[state.cat];var html="";
+  cats.forEach(function(c){
+    var its=state.items.filter(function(i){return i.category===c});if(!its.length)return;
+    html+='<div class="cath">'+c+'</div>';
+    its.forEach(function(i){
+      html+='<div class="item"><div class="em">'+(i.emoji||"🍽️")+'</div><div class="mid">'+vegMark(i.veg)+' '+(i.jain?'<span style="font-size:10px;color:var(--muted)">Jain option</span>':'')+'<h3>'+nm(i)+'</h3><div class="pr">'+inr(i.price)+'</div></div></div>';
+    });
+  });
+  document.getElementById("menu").innerHTML=html||'<div class="err">No items yet.</div>';
+}
+document.getElementById("aiBtn").onclick=function(){
+  var w=document.querySelector("#restroai-widget");
+  if(w&&w.shadowRoot){w.shadowRoot.getElementById("launch").click()}
+};
+</script>
+</body>
+</html>

@@ -109,6 +109,15 @@ class OrderItem(Base):
     order: Mapped["Order"] = relationship(back_populates="items")
 
 
+class Owner(Base):
+    __tablename__ = "owners"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    email: Mapped[str] = mapped_column(String(160), unique=True, index=True)
+    pw_hash: Mapped[str] = mapped_column(String(256))
+    restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+
+
 class Call(Base):
     __tablename__ = "calls"
     id: Mapped[int] = mapped_column(primary_key=True)

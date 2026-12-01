@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Restaurant login · RestroAI</title>
+<style>
+  :root{--saffron:#e8891c;--saffron-dark:#c96f0b;--ink:#2a1f1a;--muted:#7a6a5f;--line:#eadfce;--cream:#fbf6ee;--leaf:#2f7d4a;--chili:#b8322a;--crit:#dc3c3d}
+  *{box-sizing:border-box;margin:0;padding:0;font-family:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+  body{background:var(--cream);color:var(--ink);min-height:100vh;display:flex;align-items:center;justify-content:center;padding:20px}
+  .card{width:100%;max-width:440px;background:#fffdf9;border:1px solid var(--line);border-radius:18px;box-shadow:0 12px 40px rgba(42,31,26,.08);overflow:hidden}
+  .top{text-align:center;padding:26px 24px 8px}
+  .m{width:48px;height:48px;border-radius:13px;background:linear-gradient(135deg,var(--saffron),var(--chili));display:inline-flex;align-items:center;justify-content:center;font-size:24px}
+  .top h1{font-size:20px;font-weight:800;margin-top:12px}
+  .top p{color:var(--muted);font-size:13.5px;margin-top:3px}
+  .toggle{display:flex;margin:18px 24px 0;background:var(--cream);border-radius:11px;padding:3px}
+  .toggle button{flex:1;height:38px;border:none;background:none;border-radius:9px;font-size:13.5px;font-weight:600;color:var(--muted);cursor:pointer}
+  .toggle button.on{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.08)}
+  form{padding:18px 24px 24px;display:flex;flex-direction:column;gap:12px}
+  .fld{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:600}
+  .inp{height:44px;border:1px solid var(--line);background:#fff;border-radius:10px;padding:0 12px;font-size:14px;outline:none}
+  .inp:focus{border-color:var(--saffron)}
+  .btn{height:46px;border:none;border-radius:11px;background:var(--saffron);color:#fff;font-weight:700;font-size:15px;cursor:pointer;margin-top:4px}
+  .btn:hover{background:var(--saffron-dark)}.btn:disabled{opacity:.6}
+  .msg{font-size:13px;color:var(--crit);min-height:18px}
+  .hide{display:none}
+  .done{padding:22px 24px 26px}
+  .done h2{font-size:18px;font-weight:800;color:var(--leaf);display:flex;align-items:center;gap:8px}
+  .done p{color:var(--muted);font-size:13.5px;margin-top:4px}
+  .row{display:flex;align-items:center;gap:10px;border:1px solid var(--line);border-radius:11px;padding:11px 13px;margin-top:12px;background:var(--cream)}
+  .row .lbl{font-size:12px;color:var(--muted);font-weight:600}
+  .row .val{font-size:13px;font-weight:600;word-break:break-all}
+  .row a{margin-left:auto;color:var(--saffron-dark);font-weight:700;font-size:13px;white-space:nowrap}
+  .snip{margin-top:12px}
+  .snip .lbl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:5px}
+  .snipbox{background:var(--ink);color:#f3ece2;border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;word-break:break-all;position:relative}
+  .copy{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:7px;padding:4px 9px;font-size:11px;cursor:pointer}
+  .foot{text-align:center;font-size:11px;color:var(--muted);padding:0 24px 18px}
+</style>
+</head>
+<body>
+  <div class="card">
+    <div class="top"><span class="m">⚡</span><h1>RestroAI for restaurants</h1><p>Your AI ordering agent — live in minutes.</p></div>
+    <div id="formWrap">
+      <div class="toggle"><button id="tSignup" class="on" onclick="mode('signup')">Sign up</button><button id="tLogin" onclick="mode('login')">Log in</button></div>
+      <form id="form" onsubmit="submit(event)">
+        <label class="fld" id="fName">Restaurant name<input class="inp" name="rname" placeholder="e.g. Volcano Pizzeria"></label>
+        <label class="fld" id="fCity">City<input class="inp" name="city" placeholder="Surat" value="Surat"></label>
+        <label class="fld">Email<input class="inp" name="email" type="email" required placeholder="you@restaurant.com"></label>
+        <label class="fld">Password<input class="inp" name="password" type="password" required placeholder="At least 6 characters"></label>
+        <div class="msg" id="msg"></div>
+        <button class="btn" id="go">Create account</button>
+      </form>
+    </div>
+    <div class="done hide" id="done"></div>
+    <div class="foot">By continuing you agree to RestroAI's terms. Demo — no real billing yet.</div>
+  </div>
+
+<script>
+var API="https://restro-ai-api.onrender.com";
+var ORIGIN=location.origin;
+var cur="signup";
+function mode(m){cur=m;
+  document.getElementById("tSignup").className=m==="signup"?"on":"";
+  document.getElementById("tLogin").className=m==="login"?"on":"";
+  document.getElementById("fName").className="fld"+(m==="login"?" hide":"");
+  document.getElementById("fCity").className="fld"+(m==="login"?" hide":"");
+  document.getElementById("go").textContent=m==="signup"?"Create account":"Log in";
+  document.getElementById("msg").textContent="";
+}
+function submit(e){
+  e.preventDefault();var f=e.target;var btn=document.getElementById("go");var msg=document.getElementById("msg");
+  msg.textContent="";btn.disabled=true;btn.textContent=cur==="signup"?"Creating…":"Logging in…";
+  var url=API+(cur==="signup"?"/api/auth/signup":"/api/auth/login");
+  var body=cur==="signup"
+    ?{restaurant_name:f.rname.value.trim(),city:f.city.value.trim(),email:f.email.value.trim(),password:f.password.value}
+    :{email:f.email.value.trim(),password:f.password.value};
+  if(cur==="signup"&&!body.restaurant_name){msg.textContent="Please enter your restaurant name.";reset(btn);return;}
+  fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
+    .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+    .then(function(res){
+      if(!res.ok){msg.textContent=res.j.detail||"Something went wrong.";reset(btn);return;}
+      try{localStorage.setItem("restroai_token",res.j.token);localStorage.setItem("restroai_restaurant",res.j.restaurant);}catch(e){}
+      showDone(res.j);
+    }).catch(function(){msg.textContent="Server is waking up — please try again in a moment.";reset(btn);});
+}
+function reset(btn){btn.disabled=false;btn.textContent=cur==="signup"?"Create account":"Log in";}
+function showDone(j){
+  document.getElementById("formWrap").className="hide";
+  var snippet='<script src="'+ORIGIN+'/widget.js" data-r="'+j.restaurant+'"><\/script>';
+  var store=ORIGIN+"/store/?r="+j.restaurant;
+  document.getElementById("done").className="done";
+  document.getElementById("done").innerHTML=
+    '<h2>✓ Welcome, '+esc(j.name)+'!</h2><p>Your restaurant is live. Here\'s everything you need:</p>'+
+    '<div class="row"><div><div class="lbl">Owner dashboard</div><div class="val">Live orders, menu, analytics</div></div><a href="/dashboard/" target="_blank">Open ↗</a></div>'+
+    '<div class="row"><div><div class="lbl">Your ordering page (no website needed)</div><div class="val">'+store.replace(ORIGIN,"")+'</div></div><a href="'+store+'" target="_blank">Open ↗</a></div>'+
+    '<div class="snip"><div class="lbl">Add the AI agent to your own website — paste this one line:</div>'+
+    '<div class="snipbox"><button class="copy" onclick="copySnip()">Copy</button><span id="snip">'+esc(snippet)+'</span></div></div>';
+  window.__snip=snippet;
+}
+function copySnip(){navigator.clipboard&&navigator.clipboard.writeText(window.__snip);var b=event.target;b.textContent="Copied!";setTimeout(function(){b.textContent="Copy"},1500);}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
+</script>
+</body>
+</html>
