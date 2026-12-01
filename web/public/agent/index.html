@@ -134,7 +134,7 @@
       <div class="conf" id="conf"><div class="ok">✓ <span id="confttl"></span></div><p id="confmsg"></p></div>
     </div>
   </div>
-  <div class="foot">Demo note: this runs a lightweight on-device understanding engine so it works instantly in your browser. In production, Riya is powered by an LLM (function-calling) with Sarvam AI speech, and takes real phone calls via Exotel. · Powered by RestroAI</div>
+  <div class="foot">Riya runs on the live RestroAI backend (Google Gemini) and saves confirmed orders to the restaurant dashboard; an on-device engine takes over if the server is asleep. Real phone calls via Exotel are next. · Powered by RestroAI</div>
 </div>
 
 <script>
@@ -336,6 +336,45 @@ function speak_(text){
 }
 
 //================= dialog engine =================
+// Live backend (Gemini) with on-device fallback.
+var API="https://restro-ai-api.onrender.com";
+var CTX={awaiting:null,pending_combo:null,address:null};
+function addBot(text){addMsg("bot",text);speak_(text)}
+function showTyping(){
+ var d=document.createElement("div");d.className="msg bot";
+ d.innerHTML='<span class="mi">🤖</span><div class="typing"><span></span><span></span><span></span></div>';
+ stream.appendChild(d);stream.scrollTop=stream.scrollHeight;return d;
+}
+async function callBackend(text){
+ var res=await fetch(API+"/api/agent/chat",{method:"POST",headers:{"Content-Type":"application/json"},
+  body:JSON.stringify({message:text,lang:state.lang,cart:state.cart,awaiting:CTX.awaiting,pending_combo:CTX.pending_combo,address:CTX.address})});
+ if(!res.ok)throw new Error("http "+res.status);
+ return await res.json();
+}
+function showConfirmed(order){
+ var c=document.getElementById("conf");c.classList.add("on");
+ document.getElementById("confttl").textContent=tr().confirmed;
+ document.getElementById("confmsg").textContent="#"+order.code+" · "+inr(order.total)+" · sent to the kitchen dashboard";
+ var l=document.querySelector(".live2");if(l)l.innerHTML='<span style="color:var(--leaf);font-weight:700">✓ confirmed</span>';
+}
+function applyBackend(r){
+ state.cart=r.cart||[];
+ CTX.awaiting=r.awaiting||null;CTX.pending_combo=r.pending_combo||null;CTX.address=r.address||CTX.address;
+ renderCart();addBot(r.reply);
+ if(r.order)showConfirmed(r.order);
+}
+async function processTurn(text){
+ var tp=showTyping();
+ var slow=setTimeout(function(){tp.insertAdjacentHTML("afterend",'<div id="waking" style="font-size:11px;color:rgba(255,255,255,.5);padding:4px 10px">Waking Riya up… (free server, first reply is slower)</div>')},3500);
+ try{
+  var r=await callBackend(text);
+  clearTimeout(slow);tp.remove();var w=document.getElementById("waking");if(w)w.remove();
+  applyBackend(r);
+ }catch(e){
+  clearTimeout(slow);tp.remove();var w2=document.getElementById("waking");if(w2)w2.remove();
+  localProcess(text); // offline fallback — instant, multilingual
+ }
+}
 function placeOrder(){
  var b=bill();state.confirmed=true;
  botSay(tr().confirmed+" "+tr().confirmedMsg(b.total));
@@ -347,6 +386,9 @@ function placeOrder(){
 function handle(text){
  if(!text.trim())return;
  addMsg("user",text);
+ processTurn(text);
+}
+function localProcess(text){
  state.confirmed=false;
  var p=parse(text);
  // address step

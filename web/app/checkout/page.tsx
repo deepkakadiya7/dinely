@@ -7,6 +7,7 @@ import { useStore } from "@/components/providers";
 import { VegMark } from "@/components/ui";
 import { computeBill, inr, lineInfo, newOrderId, OrderType, saveOrder } from "@/lib/orders";
 import { RESTAURANT } from "@/lib/restaurant";
+import { createOrder } from "@/lib/api";
 
 const TYPES: { id: OrderType; label: string }[] = [
   { id: "delivery", label: "Delivery" },
@@ -22,21 +23,33 @@ export default function CheckoutPage() {
   const [placing, setPlacing] = useState(false);
   const bill = computeBill(lines, type);
 
-  function place(e: React.FormEvent<HTMLFormElement>) {
+  async function place(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     if (!lines.length) return;
     setPlacing(true);
     const f = new FormData(e.currentTarget);
-    const id = newOrderId();
+    const name = String(f.get("name"));
+    const phone = String(f.get("phone"));
+    const address = type === "delivery" ? String(f.get("address")) : undefined;
+    const note = String(f.get("note") || "") || undefined;
+
+    // Persist to the backend so the order lands on the restaurant dashboard.
+    // Falls back to a local id if the backend is unreachable (demo stays working).
+    const created = await createOrder({
+      customer_name: name,
+      customer_phone: phone,
+      address,
+      order_type: type,
+      source: "website",
+      lang: "en",
+      lines: lines.map((l) => ({ kind: l.kind, id: l.id, qty: l.qty })),
+    });
+    const id = created?.code ?? newOrderId();
+
     saveOrder({
       id,
       createdAt: Date.now(),
-      customer: {
-        name: String(f.get("name")),
-        phone: String(f.get("phone")),
-        address: type === "delivery" ? String(f.get("address")) : undefined,
-        note: String(f.get("note") || "") || undefined,
-      },
+      customer: { name, phone, address, note },
       type,
       payment,
       source: "website",

@@ -138,10 +138,13 @@ async def agent_chat(body: ChatIn):
     out = agent_mod.respond(body.message, body.lang, MENU_CACHE, cart, ctx)
     bill = agent_mod.price_cart(out["cart"], MENU_CACHE, R["gst_rate"], R["delivery_fee"], R["free_delivery_above"])
     placed = None
+    reply = out["reply"]
     if out.get("done"):
-        placed = await _place_order_from_cart(out["cart"], body, body.address or body.lang)
+        placed = await _place_order_from_cart(out["cart"], body, body.address or "")
+        lang = body.lang if body.lang in agent_mod.CONFIRMED else "en"
+        reply = agent_mod.CONFIRMED[lang].format(total=placed["total"], code=placed["code"])
     return {
-        "reply": out["reply"],
+        "reply": reply,
         "cart": out["cart"],
         "bill": bill,
         "awaiting": out.get("awaiting"),

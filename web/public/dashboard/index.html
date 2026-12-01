@@ -402,6 +402,29 @@ var NAV=[
 var state={view:"overview",range:"30d",ordState:{},ordFilter:"all",custSeg:"all",menuAvail:{},sidebarOpen:false};
 LIVE.forEach(function(l){state.ordState[l.id]=l.state});
 
+// ---- live backend (real orders from Neon) ----
+var API="https://restro-ai-api.onrender.com";
+var BACKEND_ORDERS=null;
+function minsAgo(iso){var t=new Date(iso).getTime();return isNaN(t)?0:Math.max(0,Math.round((Date.now()-t)/60000))}
+async function loadBackendOrders(){
+ try{var res=await fetch(API+"/api/orders?restaurant=spice-garden&limit=50");if(res.ok){var j=await res.json();BACKEND_ORDERS=j.orders||[];render()}}catch(e){}
+}
+async function patchOrder(code,status){
+ try{await fetch(API+"/api/orders/"+code+"/status",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:status})})}catch(e){}
+ loadBackendOrders();
+}
+function buildTickets(){
+ var SRCMAP={"ai-call":"AI Call","website":"Website","phone":"Phone","dine-in":"Dine-in"};
+ var STMAP={"new":"new","preparing":"prep","ready":"ready","done":"done","rejected":"done"};
+ var real=(BACKEND_ORDERS||[]).filter(function(o){return o.status!=="rejected"}).map(function(o){
+  return {id:o.code,real:true,state:STMAP[o.status]||"new",disp:(o.items||[]).map(function(it){return{name:it.name,qty:it.qty}}),total:o.total,src:SRCMAP[o.source]||"Website",name:o.customer||"Guest",type:(o.type||"delivery"),mins:minsAgo(o.created_at)};
+ });
+ var demo=LIVE.filter(function(l){return state.ordState[l.id]}).map(function(l){
+  return {id:l.id,real:false,state:state.ordState[l.id],disp:l.lines.map(function(li){return{name:MBY[li.id].n,qty:li.qty}}),total:l.total,src:l.src,name:l.name,type:l.type,mins:l.mins};
+ });
+ return real.concat(demo);
+}
+
 function icon(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'}
 function renderNav(){
  var html='<div class="brand"><div class="mark">🍲</div><div><b>Spice Garden</b><small>Surat · RestroAI</small></div></div><div class="navscroll"><div class="navlbl">Restaurant</div>';
@@ -446,19 +469,21 @@ function vOverview(){
 function srcPill(s){var m={"Website":"pill-web","AI Call":"pill-ai","Phone":"pill-phone","Dine-in":"pill-dine"};return '<span class="pill2 '+m[s]+'">'+s+'</span>'}
 function vOrders(){
  var cols=[["new","New",'🔔'],["prep","Preparing",'👨‍🍳'],["ready","Ready",'✅'],["done","Completed",'📦']];
+ var tickets=buildTickets();
+ var realCount=tickets.filter(function(t){return t.real}).length;
  var board=cols.map(function(c){
-  var items=LIVE.filter(function(l){return state.ordState[l.id]===c[0]});
+  var items=tickets.filter(function(t){return t.state===c[0]});
   return '<div class="col"><div class="colh"><span>'+c[2]+' '+c[1]+'</span><span class="n">'+items.length+'</span></div>'+
-   items.map(function(l){
-    var next={new:"prep",prep:"ready",ready:"done"}[state.ordState[l.id]];var nextLbl={new:"Accept",prep:"Mark ready",ready:"Complete"}[state.ordState[l.id]];
-    return '<div class="ticket '+state.ordState[l.id]+'"><div class="thead"><span class="id">#'+l.id+'</span>'+srcPill(l.src)+'</div>'+
-     '<ul class="tkitems">'+l.lines.map(function(li){return '<li><span><span class="q">'+li.qty+'×</span>'+MBY[li.id].n+'</span></li>'}).join("")+'</ul>'+
-     '<div class="tmeta"><span>'+l.type+'</span><span>•</span><span>'+l.name+'</span><span>•</span><span>'+inr(l.total)+'</span><span>•</span><span>'+l.mins+'m ago</span></div>'+
-     '<div class="tkfoot">'+(next?'<button class="btn btn-sm btn-ok" onclick="advance(\''+l.id+'\')">'+nextLbl+'</button>':'<span class="pill2 pill-ok">Done</span>')+
-      (state.ordState[l.id]==="new"?'<button class="btn btn-sm btn-o" onclick="rejectOrder(\''+l.id+'\')">Reject</button>':'')+'</div></div>';
+   items.map(function(t){
+    var next={new:"prep",prep:"ready",ready:"done"}[t.state];var nextLbl={new:"Accept",prep:"Mark ready",ready:"Complete"}[t.state];
+    return '<div class="ticket '+t.state+'"><div class="thead"><span class="id">#'+t.id+(t.real?' <span class="pill2 pill-ok" style="font-size:9px;padding:0 5px">LIVE</span>':'')+'</span>'+srcPill(t.src)+'</div>'+
+     '<ul class="tkitems">'+t.disp.map(function(li){return '<li><span><span class="q">'+li.qty+'×</span>'+li.name+'</span></li>'}).join("")+'</ul>'+
+     '<div class="tmeta"><span>'+t.type+'</span><span>•</span><span>'+t.name+'</span><span>•</span><span>'+inr(t.total)+'</span><span>•</span><span>'+t.mins+'m ago</span></div>'+
+     '<div class="tkfoot">'+(next?'<button class="btn btn-sm btn-ok" onclick="advance(\''+t.id+'\')">'+nextLbl+'</button>':'<span class="pill2 pill-ok">Done</span>')+
+      (t.state==="new"?'<button class="btn btn-sm btn-o" onclick="rejectOrder(\''+t.id+'\')">Reject</button>':'')+'</div></div>';
    }).join("")+(items.length?"":'<div style="text-align:center;color:var(--faint);font-size:12px;padding:16px 0">No orders</div>')+'</div>';
  }).join("");
- return '<div class="banner" style="margin-bottom:16px">🔔 New orders from the website, phone and Riya (AI) all land here in real time. Click <b>Accept</b> to send to the kitchen — in the live version this syncs to the KDS screen and notifies the customer on WhatsApp.</div><div class="board">'+board+'</div>';
+ return '<div class="banner" style="margin-bottom:16px">🔔 Orders from the website, phone and Riya (AI) land here in real time. Tickets tagged <b>LIVE</b> are real orders from the database ('+realCount+' now) — place one from the website or the AI agent and it appears here. Accept/Mark ready save status back to the backend.</div><div class="board">'+board+'</div>';
 }
 function fmtDur(s){if(!s)return"—";var m=Math.floor(s/60);return m+"m "+(s%60)+"s"}
 function outPill(o){var m={"Order placed":"pill-ok","Enquiry only":"pill-web","Transferred to staff":"pill-warnp","Missed":"pill-bad"};return '<span class="pill2 '+m[o]+'">'+o+'</span>'}
@@ -616,12 +641,21 @@ var VIEWS={overview:vOverview,orders:vOrders,calls:vCalls,combos:vCombos,analyti
 function render(){renderNav();renderTop();document.getElementById("content").innerHTML='<div class="view on">'+VIEWS[state.view]()+'</div>'}
 
 //---------- actions ----------
-function goView(v){state.view=v;state.sidebarOpen=false;document.getElementById("sidebar").classList.remove("open");window.scrollTo(0,0);render()}
+function goView(v){state.view=v;state.sidebarOpen=false;document.getElementById("sidebar").classList.remove("open");window.scrollTo(0,0);render();if(v==="orders")loadBackendOrders()}
 function setRange(r){state.range=r;render()}
 function setSeg(s){state.custSeg=s;render()}
 function toggleAvail(id){state.menuAvail[id]=state.menuAvail[id]===false?true:false;render()}
-function advance(id){var nx={new:"prep",prep:"ready",ready:"done"};state.ordState[id]=nx[state.ordState[id]];render()}
-function rejectOrder(id){var l=LIVE.find(function(x){return x.id===id});if(l){LIVE.splice(LIVE.indexOf(l),1);delete state.ordState[id]}render()}
+function advance(id){
+ var t=buildTickets().find(function(x){return x.id===id});if(!t)return;
+ var ns={new:"prep",prep:"ready",ready:"done"}[t.state];if(!ns)return;
+ if(t.real){patchOrder(id,{prep:"preparing",ready:"ready",done:"done"}[ns])}
+ else{state.ordState[id]=ns;render()}
+}
+function rejectOrder(id){
+ var t=buildTickets().find(function(x){return x.id===id});if(!t)return;
+ if(t.real){patchOrder(id,"rejected")}
+ else{var l=LIVE.find(function(x){return x.id===id});if(l){LIVE.splice(LIVE.indexOf(l),1);delete state.ordState[id]}render()}
+}
 function toggleSidebar(){state.sidebarOpen=!state.sidebarOpen;document.getElementById("sidebar").classList.toggle("open",state.sidebarOpen)}
 function openTranscript(id){
  var c=callLog.find(function(x){return x.id===id});if(!c)return;

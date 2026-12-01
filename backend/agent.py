@@ -146,9 +146,14 @@ def parse(text: str, menu: list[dict]) -> dict:
         intents.append("remove")
     if _has(t, ["done", "finish", "bas", "enough", "final", "confirm", "complete", "बस", "કન્ફર્મ", "બસ", "कन्फर्म"]):
         intents.append("done")
-    if re.match(r"^(yes|yeah|yep|haan|ha|sure|ok|okay|हाँ|हां|હા|જી)\b", t) or t == "y":
+    # yes/no by token (\b breaks on Indic combining vowel signs, so match tokens directly)
+    first = re.split(r"\s+", re.sub(r"[।.!,?]+$", "", t))[0] if t else ""
+    YES = {"yes", "yeah", "yep", "haan", "ha", "sure", "ok", "okay", "yup", "y",
+           "हाँ", "हां", "हा", "જી", "હા", "haa", "theek", "thik", "ठीक", "બરાબર"}
+    NO = {"no", "nope", "nahi", "na", "नहीं", "ना", "ના", "nako", "naa"}
+    if t in YES or first in YES:
         intents.append("yes")
-    if re.match(r"^(no|nope|nahi|na|नहीं|ना|ના)\b", t):
+    if t in NO or first in NO:
         intents.append("no")
     if _has(t, ["hi", "hello", "namaste", "kem cho", "नमस्ते", "નમસ્તે", "કેમ છો"]) and len(t) < 16:
         intents.append("greet")
@@ -188,9 +193,77 @@ def _name(m: dict, lang: str) -> str:
     return m.get(f"name_{lang}") or m["name_en"]
 
 
+# Localized reply templates (parity with the browser agent).
+REPLIES = {
+    "en": {
+        "ask_confirm": "Got it. Shall I confirm the order?",
+        "combo_yes": "Added the {hero} + {boost} combo. Anything else?",
+        "combo_no": "No problem. Anything else?",
+        "greet": "Namaste! What would you like to order?",
+        "combos": "Today's combos: {list}. Anything else?",
+        "recommend": "Our bestsellers are Paneer Butter Masala, Gujarati Thali and Butter Chicken. Add one?",
+        "jain_yes": "{name} — yes, a Jain option is available.",
+        "jain_no": "{name} isn't marked Jain, but the kitchen can adjust.",
+        "price": "{name} is ₹{price}.",
+        "removed": "Removed {name}.",
+        "added": "Added {items}.",
+        "anything_else": " Anything else?",
+        "combo_offer": " Add {boost} as a combo for ₹{price} (save ₹{save})? (yes/no)",
+        "ask_address": "What's the delivery address?",
+        "empty": "Your cart is empty — add something first.",
+        "not_found": "Sorry, I didn't catch that item. Try: thali, paneer butter masala, naan, dhokla…",
+    },
+    "hi": {
+        "ask_confirm": "ठीक है। ऑर्डर कन्फर्म कर दूँ?",
+        "combo_yes": "{hero} + {boost} कॉम्बो जोड़ दिया। और कुछ?",
+        "combo_no": "कोई बात नहीं। और कुछ?",
+        "greet": "नमस्ते! क्या ऑर्डर करेंगे?",
+        "combos": "आज के कॉम्बो: {list}। और कुछ?",
+        "recommend": "हमारे बेस्टसेलर हैं पनीर बटर मसाला, गुजराती थाली और बटर चिकन। कोई जोड़ूँ?",
+        "jain_yes": "{name} — हाँ, जैन विकल्प उपलब्ध है।",
+        "jain_no": "{name} जैन नहीं है, पर किचन एडजस्ट कर सकता है।",
+        "price": "{name} ₹{price} का है।",
+        "removed": "{name} हटा दिया।",
+        "added": "{items} जोड़ दिया।",
+        "anything_else": " और कुछ?",
+        "combo_offer": " इसके साथ {boost} का कॉम्बो ₹{price} में (₹{save} की बचत)? (हाँ/नहीं)",
+        "ask_address": "डिलीवरी का पता बताइए?",
+        "empty": "कार्ट खाली है — पहले कुछ जोड़ें।",
+        "not_found": "माफ़ कीजिए, वो आइटम समझ नहीं आया। कहिए: थाली, पनीर बटर मसाला, नान, ढोकला…",
+    },
+    "gu": {
+        "ask_confirm": "બરાબર. ઓર્ડર કન્ફર્મ કરું?",
+        "combo_yes": "{hero} + {boost} કોમ્બો ઉમેર્યું. બીજું કંઈ?",
+        "combo_no": "વાંધો નહીં. બીજું કંઈ?",
+        "greet": "નમસ્તે! શું ઓર્ડર કરશો?",
+        "combos": "આજના કોમ્બો: {list}. બીજું કંઈ?",
+        "recommend": "અમારા બેસ્ટસેલર છે પનીર બટર મસાલા, ગુજરાતી થાળી અને બટર ચિકન. કોઈ ઉમેરું?",
+        "jain_yes": "{name} — હા, જૈન વિકલ્પ ઉપલબ્ધ છે.",
+        "jain_no": "{name} જૈન નથી, પણ કિચન એડજસ્ટ કરી શકે.",
+        "price": "{name} ₹{price} નું છે.",
+        "removed": "{name} કાઢી નાખ્યું.",
+        "added": "{items} ઉમેર્યું.",
+        "anything_else": " બીજું કંઈ?",
+        "combo_offer": " એની સાથે {boost} નો કોમ્બો ₹{price} માં (₹{save} ની બચત)? (હા/ના)",
+        "ask_address": "ડિલિવરીનું સરનામું જણાવશો?",
+        "empty": "કાર્ટ ખાલી છે — પહેલા કંઈક ઉમેરો.",
+        "not_found": "માફ કરશો, એ વાનગી સમજાઈ નહીં. કહો: થાળી, પનીર બટર મસાલા, નાન, ઢોકળા…",
+    },
+}
+
+# Final confirmation message once an order is placed (code + total filled by the API).
+CONFIRMED = {
+    "en": "Order confirmed! \U0001f389 Total ₹{total} with GST. Arrives in ~35 min, bill sent on WhatsApp. Order #{code}.",
+    "hi": "ऑर्डर कन्फर्म! \U0001f389 कुल ₹{total} GST सहित। लगभग 35 मिनट में, बिल WhatsApp पर। ऑर्डर #{code}।",
+    "gu": "ઓર્ડર કન્ફર્મ! \U0001f389 કુલ ₹{total} GST સાથે. આશરે 35 મિનિટમાં, બિલ WhatsApp પર. ઓર્ડર #{code}.",
+}
+
+
 def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict | None = None) -> dict:
     """Return {reply, cart, awaiting, pending_combo, done}. Pure + testable."""
     ctx = ctx or {}
+    lang = lang if lang in REPLIES else "en"
+    T = REPLIES[lang]
     by_id = {m["id"]: m for m in menu}
     combos = build_combos(menu)
     parsed = _gemini_parse(text, menu) or parse(text, menu)
@@ -202,11 +275,14 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
     def nm(iid):
         return _name(by_id[iid], lang)
 
+    def out(reply, **extra):
+        base = {"reply": reply, "cart": cart, "awaiting": None, "pending_combo": None, "done": False}
+        base.update(extra)
+        return base
+
     # address step
     if awaiting == "address":
-        return {"reply": {"en": "Got it. Shall I confirm the order?", "hi": "ठीक है। ऑर्डर कन्फर्म कर दूँ?",
-                          "gu": "બરાબર. ઓર્ડર કન્ફર્મ કરું?"}[lang],
-                "cart": cart, "awaiting": "confirm", "pending_combo": None, "done": False, "address": text}
+        return out(T["ask_confirm"], awaiting="confirm", address=text)
 
     # pending combo yes/no
     if pending:
@@ -214,44 +290,36 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
         if c and ("yes" in intents or "done" in intents):
             cart = cart + [{"kind": "combo", "id": c["hero"]["id"], "boost": c["boost"]["id"],
                             "price": c["price"], "qty": 1}]
-            return {"reply": f'Added the {nm(c["hero"]["id"])} + {nm(c["boost"]["id"])} combo. Anything else?',
-                    "cart": cart, "awaiting": None, "pending_combo": None, "done": False}
+            return out(T["combo_yes"].format(hero=nm(c["hero"]["id"]), boost=nm(c["boost"]["id"])), cart=cart)
         if "no" in intents:
-            return {"reply": "No problem. Anything else?", "cart": cart, "awaiting": None,
-                    "pending_combo": None, "done": False}
+            return out(T["combo_no"])
 
     if awaiting == "confirm" and ("yes" in intents or "done" in intents):
-        return {"reply": "confirm", "cart": cart, "awaiting": None, "pending_combo": None, "done": True}
+        return out("confirm", done=True)
 
     if "greet" in intents and not items:
-        return {"reply": "Namaste! What would you like to order?", "cart": cart, "awaiting": None,
-                "pending_combo": None, "done": False}
+        return out(T["greet"])
 
     if "combo" in intents and not items:
-        listing = "; ".join(f'{nm(c["hero"]["id"])} + {nm(c["boost"]["id"])} (Rs {c["price"]})'
+        listing = "; ".join(f'{nm(c["hero"]["id"])} + {nm(c["boost"]["id"])} (₹{c["price"]})'
                             for c in list(combos.values())[:3])
-        return {"reply": "Today's combos: " + listing, "cart": cart, "awaiting": None,
-                "pending_combo": None, "done": False}
+        return out(T["combos"].format(list=listing))
 
     if "recommend" in intents and not items:
-        return {"reply": "Bestsellers: Paneer Butter Masala, Gujarati Thali, Butter Chicken. Add one?",
-                "cart": cart, "awaiting": None, "pending_combo": None, "done": False}
+        return out(T["recommend"])
 
     if "jain" in intents and items:
         m = by_id[items[0]["id"]]
-        msg = (f'{nm(m["id"])} — yes, a Jain option is available.' if m.get("jain")
-               else f'{nm(m["id"])} isn\'t marked Jain, but the kitchen can adjust.')
-        return {"reply": msg, "cart": cart, "awaiting": None, "pending_combo": None, "done": False}
+        key = "jain_yes" if m.get("jain") else "jain_no"
+        return out(T[key].format(name=nm(m["id"])))
 
     if "price" in intents and items:
         m = by_id[items[0]["id"]]
-        return {"reply": f'{nm(m["id"])} is Rs {m["price"]}.', "cart": cart, "awaiting": None,
-                "pending_combo": None, "done": False}
+        return out(T["price"].format(name=nm(m["id"]), price=m["price"]))
 
     if "remove" in intents and items:
         cart = [c for c in cart if c["id"] != items[0]["id"]]
-        return {"reply": f'Removed {nm(items[0]["id"])}.', "cart": cart, "awaiting": None,
-                "pending_combo": None, "done": False}
+        return out(T["removed"].format(name=nm(items[0]["id"])), cart=cart)
 
     if items:
         last_hero = None
@@ -263,29 +331,23 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
                 cart = cart + [{"kind": "item", "id": it["id"], "qty": it["qty"]}]
             if it["id"] in combos:
                 last_hero = it["id"]
-        reply = "Added " + ", ".join(f'{it["qty"]} x {nm(it["id"])}' for it in items) + "."
+        reply = T["added"].format(items=", ".join(f'{it["qty"]} x {nm(it["id"])}' for it in items))
         if last_hero:
             c = combos[last_hero]
             boost_in = any(x.get("boost") == c["boost"]["id"] or x["id"] == c["boost"]["id"] for x in cart)
             if not boost_in:
-                reply += (f' Add {nm(c["boost"]["id"])} as a combo for Rs {c["price"]} '
-                          f'(save Rs {c["save"]})? (yes/no)')
-                return {"reply": reply, "cart": cart, "awaiting": None,
-                        "pending_combo": last_hero, "done": False}
-        return {"reply": reply + " Anything else?", "cart": cart, "awaiting": None,
-                "pending_combo": None, "done": False}
+                reply += T["combo_offer"].format(boost=nm(c["boost"]["id"]), price=c["price"], save=c["save"])
+                return out(reply, cart=cart, pending_combo=last_hero)
+        return out(reply + T["anything_else"], cart=cart)
 
     if "done" in intents or "yes" in intents:
         if not cart:
-            return {"reply": "Your cart is empty — add something first.", "cart": cart,
-                    "awaiting": None, "pending_combo": None, "done": False}
+            return out(T["empty"])
         if not ctx.get("address"):
-            return {"reply": "What's the delivery address?", "cart": cart, "awaiting": "address",
-                    "pending_combo": None, "done": False}
-        return {"reply": "confirm", "cart": cart, "awaiting": None, "pending_combo": None, "done": True}
+            return out(T["ask_address"], awaiting="address")
+        return out("confirm", done=True)
 
-    return {"reply": "Sorry, I didn't catch that item. Try: thali, paneer butter masala, naan, dhokla…",
-            "cart": cart, "awaiting": None, "pending_combo": None, "done": False}
+    return out(T["not_found"])
 
 
 def price_cart(cart: list[dict], menu: list[dict], gst_rate=0.05, delivery_fee=30, free_above=299) -> dict:
