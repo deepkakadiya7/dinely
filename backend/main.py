@@ -25,12 +25,15 @@ import random
 import re
 import secrets
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import anyio
+import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
-from sqlalchemy import select, update
+from sqlalchemy import delete, select, update
 
 import agent as agent_mod
 import db
@@ -101,6 +104,23 @@ async def require_admin(x_admin_token: str = Header(None)):
     if not hmac.compare_digest(sig, expect):
         raise HTTPException(401, "invalid admin token")
     return username
+
+
+async def require_owner(authorization: str = Header(None)):
+    """Guards owner-scoped endpoints. Accepts the owner token from /api/auth/* as
+    'Bearer <token>' or a bare token. Returns {'email','slug'}."""
+    tok = (authorization or "").removeprefix("Bearer ").strip()
+    if not tok:
+        raise HTTPException(401, "login required")
+    try:
+        raw = base64.urlsafe_b64decode(tok.encode()).decode()
+        email, slug, sig = raw.split("|")
+    except Exception:
+        raise HTTPException(401, "invalid session")
+    expect = hmac.new(AUTH_SECRET.encode(), f"{email}|{slug}".encode(), hashlib.sha256).hexdigest()[:24]
+    if not hmac.compare_digest(sig, expect):
+        raise HTTPException(401, "invalid session")
+    return {"email": email, "slug": slug}
 
 
 async def seed_if_empty() -> None:
@@ -472,6 +492,258 @@ async def login(body: LoginIn):
             raise HTTPException(401, "invalid email or password")
         rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.id == owner.restaurant_id))).scalar_one()
     return {"token": _make_token(email, rest.slug), "restaurant": rest.slug, "name": rest.name, "email": email}
+
+
+# ---------- billing (Phase 5b: self-serve plans via Razorpay) ----------
+# Prices in ₹/month. Edit freely — the frontend reads these live from /api/billing/plans.
+PLANS = {
+    "starter": {"name": "Starter", "price": 999,
+                "tagline": "Get online and take orders",
+                "features": ["AI chat agent (Guj/Hindi/English)", "Hosted ordering page",
+                             "Owner dashboard + live orders", "1 outlet"]},
+    "pro": {"name": "Pro", "price": 2499, "popular": True,
+            "tagline": "The full AI ordering stack",
+            "features": ["Everything in Starter", "Voice agent (browser)", "Smart combos (low+high sellers)",
+                         "Menu import (CSV / paste / photo)", "Sales analytics", "Embeddable website widget"]},
+    "business": {"name": "Business", "price": 4999,
+                 "tagline": "Scale across outlets",
+                 "features": ["Everything in Pro", "Live phone calls (Exotel)", "Up to 5 outlets",
+                              "Priority support", "Custom domain"]},
+}
+RZP_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
+RZP_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
+
+
+async def _rest_by_slug(s, slug: str):
+    rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none()
+    if not rest:
+        raise HTTPException(404, "restaurant not found")
+    return rest
+
+
+@app.get("/api/billing/plans")
+async def billing_plans():
+    return {"plans": [{"id": k, **v} for k, v in PLANS.items()],
+            "live": bool(RZP_KEY_ID and RZP_KEY_SECRET), "key_id": RZP_KEY_ID}
+
+
+@app.get("/api/billing/status")
+async def billing_status(owner=Depends(require_owner)):
+    _need_db()
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, owner["slug"])
+        sub = (await s.execute(select(db.Subscription).where(db.Subscription.restaurant_id == rest.id))).scalar_one_or_none()
+        if not sub:
+            return {"plan": "trial", "status": "trialing", "period_end": None}
+        return {"plan": sub.plan, "status": sub.status,
+                "period_end": sub.period_end.isoformat() if sub.period_end else None}
+
+
+class BillingOrderIn(BaseModel):
+    plan: str
+
+
+@app.post("/api/billing/order")
+async def billing_order(body: BillingOrderIn, owner=Depends(require_owner)):
+    _need_db()
+    plan = PLANS.get(body.plan)
+    if not plan:
+        raise HTTPException(400, "unknown plan")
+    amount = plan["price"] * 100  # paise
+    if not (RZP_KEY_ID and RZP_KEY_SECRET):
+        return {"demo": True, "plan": body.plan, "amount": plan["price"], "plan_name": plan["name"]}
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.post(
+            "https://api.razorpay.com/v1/orders",
+            auth=(RZP_KEY_ID, RZP_KEY_SECRET),
+            json={"amount": amount, "currency": "INR", "receipt": f"{owner['slug']}-{body.plan}",
+                  "notes": {"slug": owner["slug"], "plan": body.plan}},
+        )
+    if r.status_code >= 300:
+        raise HTTPException(502, "could not create payment order")
+    o = r.json()
+    return {"demo": False, "order_id": o["id"], "amount": amount, "currency": "INR",
+            "key_id": RZP_KEY_ID, "plan": body.plan, "plan_name": plan["name"]}
+
+
+async def _activate_plan(slug: str, plan: str, order_id: str = "", payment_id: str = ""):
+    end = datetime.now(timezone.utc) + timedelta(days=30)
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, slug)
+        sub = (await s.execute(select(db.Subscription).where(db.Subscription.restaurant_id == rest.id))).scalar_one_or_none()
+        if sub:
+            sub.plan, sub.status, sub.period_end = plan, "active", end
+            sub.rzp_order_id, sub.rzp_payment_id = order_id, payment_id
+        else:
+            s.add(db.Subscription(restaurant_id=rest.id, plan=plan, status="active",
+                                  rzp_order_id=order_id, rzp_payment_id=payment_id, period_end=end))
+        await s.commit()
+    return end
+
+
+class BillingVerifyIn(BaseModel):
+    plan: str
+    razorpay_order_id: str = ""
+    razorpay_payment_id: str = ""
+    razorpay_signature: str = ""
+
+
+@app.post("/api/billing/verify")
+async def billing_verify(body: BillingVerifyIn, owner=Depends(require_owner)):
+    _need_db()
+    if body.plan not in PLANS:
+        raise HTTPException(400, "unknown plan")
+    if not (RZP_KEY_ID and RZP_KEY_SECRET):
+        # No gateway configured — activate directly (demo). Mark so UI can show a banner.
+        end = await _activate_plan(owner["slug"], body.plan)
+        return {"ok": True, "demo": True, "plan": body.plan, "period_end": end.isoformat()}
+    expect = hmac.new(RZP_KEY_SECRET.encode(),
+                      f"{body.razorpay_order_id}|{body.razorpay_payment_id}".encode(),
+                      hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expect, body.razorpay_signature):
+        raise HTTPException(400, "payment verification failed")
+    end = await _activate_plan(owner["slug"], body.plan, body.razorpay_order_id, body.razorpay_payment_id)
+    return {"ok": True, "demo": False, "plan": body.plan, "period_end": end.isoformat()}
+
+
+# ---------- menu import (Phase 5c: CSV / paste / photo) ----------
+_NONVEG = ("chicken", "mutton", "fish", "egg", "prawn", "keema", "lamb", "beef", "meat", "non veg", "non-veg")
+
+
+def _slugify(s: str) -> str:
+    return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")[:60] or "item"
+
+
+def _parse_menu_text(text: str) -> list[dict]:
+    """Tolerant parser for pasted menus and CSV. Each line needs a name and a trailing/second price."""
+    out, seen = [], set()
+    for raw in text.splitlines():
+        line = raw.strip().strip("|").strip()
+        if not line:
+            continue
+        low = line.lower()
+        if low.split(",")[0] in ("name", "item", "dish") or low.startswith(("name\t", "item\t")):
+            continue  # header row
+        name = price = None
+        cat, veg = "", None
+        parts = [p.strip() for p in re.split(r"[,\t|]", line) if p.strip()]
+        if len(parts) >= 2 and re.fullmatch(r"(?:₹|rs\.?|inr)?\s*\d{2,6}(?:\.\d+)?", parts[1], re.I):
+            name = parts[0]
+            price = int(float(re.sub(r"[^\d.]", "", parts[1])))
+            if len(parts) >= 3:
+                cat = parts[2]
+            if len(parts) >= 4:
+                v = parts[3].lower()
+                veg = not ("non" in v or v in ("n", "nonveg"))
+        else:
+            m = re.search(r"(.+?)[\s\-:–—]+(?:₹|rs\.?|inr)?\s*(\d{2,6})(?:\.\d+)?\s*$", line, re.I)
+            if m:
+                name = m.group(1).strip(" -:–—").strip()
+                price = int(m.group(2))
+        if not name or price is None:
+            continue
+        iid = _slugify(name)
+        if iid in seen:
+            continue
+        seen.add(iid)
+        if veg is None:
+            veg = not any(w in name.lower() for w in _NONVEG)
+        out.append({"id": iid, "name_en": name[:120], "price": price, "veg": veg,
+                    "category": cat[:40], "emoji": ""})
+    return out
+
+
+async def _apply_menu_items(slug: str, parsed: list[dict], mode: str) -> int:
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, slug)
+        if mode == "replace":
+            await s.execute(delete(db.MenuItem).where(db.MenuItem.restaurant_id == rest.id))
+        else:
+            have = set((await s.execute(select(db.MenuItem.id).where(
+                db.MenuItem.restaurant_id == rest.id))).scalars().all())
+            parsed = [p for p in parsed if p["id"] not in have]
+        for p in parsed:
+            s.add(db.MenuItem(restaurant_id=rest.id, id=p["id"], name_en=p["name_en"], name_hi="", name_gu="",
+                              price=p["price"], veg=p["veg"], jain=False, category=p.get("category", ""),
+                              emoji=p.get("emoji", ""), sold30d=0))
+        await s.commit()
+    _MENU_BY_SLUG.pop(slug, None)  # drop cache so the agent/store see the new menu
+    return len(parsed)
+
+
+class MenuImportTextIn(BaseModel):
+    text: str
+    mode: str = "append"  # append | replace
+
+
+@app.post("/api/menu/import/text")
+async def menu_import_text(body: MenuImportTextIn, owner=Depends(require_owner)):
+    _need_db()
+    parsed = _parse_menu_text(body.text)
+    if not parsed:
+        raise HTTPException(400, "No menu lines found. Use 'Dish name - price' per line, or CSV: name,price,category,veg.")
+    n = await _apply_menu_items(owner["slug"], parsed, "replace" if body.mode == "replace" else "append")
+    return {"imported": n, "mode": body.mode,
+            "items": [{"name": p["name_en"], "price": p["price"], "veg": p["veg"]} for p in parsed]}
+
+
+def _gemini_ocr_menu(img_bytes: bytes, mime: str, key: str) -> list[dict]:
+    import google.generativeai as genai  # type: ignore
+    genai.configure(api_key=key)
+    model = genai.GenerativeModel("gemini-1.5-flash")
+    prompt = (
+        "Extract the food menu from this image as STRICT JSON: "
+        '{"items":[{"name","price","veg","category"}]}. '
+        "price = integer rupees, no symbol. veg = true unless clearly non-veg (chicken/mutton/fish/egg/prawn). "
+        "category = the section heading if visible else \"\". Only include items that have a visible price. JSON only."
+    )
+    resp = model.generate_content([prompt, {"mime_type": mime, "data": img_bytes}])
+    rawtxt = (resp.text or "").strip().removeprefix("```json").removeprefix("```").removesuffix("```")
+    data = json.loads(rawtxt)
+    out, seen = [], set()
+    for it in data.get("items", []):
+        name = str(it.get("name", "")).strip()
+        try:
+            price = int(float(re.sub(r"[^\d.]", "", str(it.get("price")))))
+        except Exception:
+            continue
+        if not name or price <= 0:
+            continue
+        iid = _slugify(name)
+        if iid in seen:
+            continue
+        seen.add(iid)
+        out.append({"id": iid, "name_en": name[:120], "price": price,
+                    "veg": bool(it.get("veg", True)), "category": str(it.get("category", ""))[:40], "emoji": ""})
+    return out
+
+
+class MenuImportImageIn(BaseModel):
+    image_base64: str
+    mode: str = "append"
+
+
+@app.post("/api/menu/import/image")
+async def menu_import_image(body: MenuImportImageIn, owner=Depends(require_owner)):
+    _need_db()
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        raise HTTPException(503, "Photo import needs GEMINI_API_KEY set on the server.")
+    raw = body.image_base64.split(",", 1)[-1]
+    try:
+        img = base64.b64decode(raw)
+    except Exception:
+        raise HTTPException(400, "invalid image data")
+    mime = "image/png" if img[:4] == b"\x89PNG" else "image/jpeg"
+    try:
+        parsed = await anyio.to_thread.run_sync(_gemini_ocr_menu, img, mime, key)
+    except Exception:
+        raise HTTPException(502, "could not read the menu photo — try a clearer image or paste the text")
+    if not parsed:
+        raise HTTPException(400, "no priced items found in the photo")
+    n = await _apply_menu_items(owner["slug"], parsed, "replace" if body.mode == "replace" else "append")
+    return {"imported": n, "mode": body.mode,
+            "items": [{"name": p["name_en"], "price": p["price"], "veg": p["veg"]} for p in parsed]}
 
 
 @app.post("/api/voice/exotel")

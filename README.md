@@ -17,7 +17,17 @@ restro-ai/
 | 1 | Demo restaurant website: multilingual menu, smart combos, cart, checkout, order tracking, table booking | ✅ Done |
 | 2 | Restaurant owner dashboard: live orders/KOT, AI call center, combo engine, sales analytics, forecast, CRM, offers, reviews, settings | ✅ Done |
 | 3 | AI ordering agent (Riya): browser **voice + chat** demo, multilingual order understanding, combo upselling; FastAPI + Neon backend | ✅ Done (real phone calls via Exotel = next) |
-| 4 | Super-admin portal: multi-restaurant onboarding (creates real tenants), plans & billing, usage, agent config, platform analytics | ✅ Done |
+| 4 | Super-admin portal: multi-restaurant onboarding (creates real tenants), plans & billing, usage, agent config, platform analytics | ✅ Done (admin login added) |
+| 5a | Self-serve SaaS: embeddable widget, hosted ordering page, owner sign-up/login | ✅ Done |
+| 5b | Self-serve billing: plans + Razorpay checkout, per-tenant subscription | ✅ Done |
+| 5c | Menu import: paste list / CSV / photo-OCR (Gemini vision) | ✅ Done |
+| 6 | Real phone calls via Exotel, custom domains, recurring auto-billing | ⬜ Next |
+
+### Self-serve billing (Phase 5b) & menu import (Phase 5c)
+
+- **`web/public/account/`** — the owner's self-serve hub (served at `/account/`, behind owner login). Pick a plan (Starter ₹999 / Pro ₹2,499 / Business ₹4,999), pay via **Razorpay Checkout**, and import your real menu.
+- **Billing**: `/api/billing/plans` (public), `/api/billing/order` + `/api/billing/verify` (owner-scoped). Razorpay order created server-side; payment signature verified with `RAZORPAY_KEY_SECRET`; a 30-day subscription row is written per tenant. **Works in demo mode** (instant activation, no charge) until `RAZORPAY_KEY_ID`/`RAZORPAY_KEY_SECRET` are set in the backend env — use Razorpay **test keys** (no KYC) to try the real flow.
+- **Menu import**: `/api/menu/import/text` (paste list or CSV; tolerant parser, auto veg/non-veg detection) and `/api/menu/import/image` (snap a photo → **Gemini 1.5 Flash vision** → structured items; needs `GEMINI_API_KEY`). Append or replace; imported items go live instantly on the agent + ordering page (menu cache invalidated).
 
 ### Self-serve SaaS: embeddable widget + per-tenant pages + owner login (Phase 5a)
 
@@ -30,7 +40,7 @@ Turns RestroAI into a product restaurants sign up for themselves:
 
 ### Super-admin portal (Phase 4)
 
-The platform owner's control panel lives at `web/public/admin/` and is served at **`/admin/`**. It shows platform MRR/ARR, all restaurants, plans (Basic/Pro/Enterprise) and billing, per-restaurant AI usage and cost, agent config, and growth analytics. **Onboarding a restaurant creates a real multi-tenant row** via `POST /api/admin/restaurants` (with a seeded menu), so each new restaurant immediately has its own website, dashboard and AI agent. Admin endpoints (`/api/admin/stats`, `/api/admin/restaurants`) are open in the demo — protect them behind admin auth in production.
+The platform owner's control panel lives at `web/public/admin/` and is served at **`/admin/`**. It shows platform MRR/ARR, all restaurants, plans (Basic/Pro/Enterprise) and billing, per-restaurant AI usage and cost, agent config, and growth analytics. **Onboarding a restaurant creates a real multi-tenant row** via `POST /api/admin/restaurants` (with a seeded menu), so each new restaurant immediately has its own website, dashboard and AI agent. Admin endpoints (`/api/admin/stats`, `/api/admin/restaurants`) are protected by admin auth: a single super-admin is created once via the portal's first-run setup (`/api/admin/setup`), stored pbkdf2-hashed in the DB (no secret in the repo), and every admin call requires an hmac-signed token from `/api/admin/login`.
 
 ### AI agent + backend (Phase 3)
 

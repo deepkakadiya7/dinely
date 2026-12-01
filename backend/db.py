@@ -127,6 +127,20 @@ class AdminUser(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class Subscription(Base):
+    """Per-restaurant billing state (Phase 5b). One row per tenant."""
+    __tablename__ = "subscriptions"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"), unique=True, index=True)
+    plan: Mapped[str] = mapped_column(String(24), default="trial")          # trial/starter/pro/business
+    status: Mapped[str] = mapped_column(String(16), default="trialing")     # trialing/active/past_due/cancelled
+    rzp_order_id: Mapped[str] = mapped_column(String(64), default="")
+    rzp_payment_id: Mapped[str] = mapped_column(String(64), default="")
+    period_end: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
+    updated_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
+
+
 class Call(Base):
     __tablename__ = "calls"
     id: Mapped[int] = mapped_column(primary_key=True)

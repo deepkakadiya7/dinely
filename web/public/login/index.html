@@ -80,7 +80,7 @@ function submit(e){
     .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
     .then(function(res){
       if(!res.ok){msg.textContent=res.j.detail||"Something went wrong.";reset(btn);return;}
-      try{localStorage.setItem("restroai_token",res.j.token);localStorage.setItem("restroai_restaurant",res.j.restaurant);}catch(e){}
+      try{localStorage.setItem("restroai_token",res.j.token);localStorage.setItem("restroai_restaurant",res.j.restaurant);localStorage.setItem("restroai_name",res.j.name||"");}catch(e){}
       showDone(res.j);
     }).catch(function(){msg.textContent="Server is waking up — please try again in a moment.";reset(btn);});
 }
@@ -92,6 +92,7 @@ function showDone(j){
   document.getElementById("done").className="done";
   document.getElementById("done").innerHTML=
     '<h2>✓ Welcome, '+esc(j.name)+'!</h2><p>Your restaurant is live. Here\'s everything you need:</p>'+
+    '<div class="row"><div><div class="lbl">Account &amp; billing</div><div class="val">Pick a plan, import your menu</div></div><a href="/account/">Open ↗</a></div>'+
     '<div class="row"><div><div class="lbl">Owner dashboard</div><div class="val">Live orders, menu, analytics</div></div><a href="/dashboard/" target="_blank">Open ↗</a></div>'+
     '<div class="row"><div><div class="lbl">Your ordering page (no website needed)</div><div class="val">'+store.replace(ORIGIN,"")+'</div></div><a href="'+store+'" target="_blank">Open ↗</a></div>'+
     '<div class="snip"><div class="lbl">Add the AI agent to your own website — paste this one line:</div>'+
