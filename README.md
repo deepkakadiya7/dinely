@@ -17,7 +17,11 @@ restro-ai/
 | 1 | Demo restaurant website: multilingual menu, smart combos, cart, checkout, order tracking, table booking | ✅ Done |
 | 2 | Restaurant owner dashboard: live orders/KOT, AI call center, combo engine, sales analytics, forecast, CRM, offers, reviews, settings | ✅ Done |
 | 3 | AI ordering agent (Riya): browser **voice + chat** demo, multilingual order understanding, combo upselling; FastAPI + Neon backend | ✅ Done (real phone calls via Exotel = next) |
-| 4 | Super admin portal: multi-restaurant onboarding, plans, usage, billing | Planned |
+| 4 | Super-admin portal: multi-restaurant onboarding (creates real tenants), plans & billing, usage, agent config, platform analytics | ✅ Done |
+
+### Super-admin portal (Phase 4)
+
+The platform owner's control panel lives at `web/public/admin/` and is served at **`/admin/`**. It shows platform MRR/ARR, all restaurants, plans (Basic/Pro/Enterprise) and billing, per-restaurant AI usage and cost, agent config, and growth analytics. **Onboarding a restaurant creates a real multi-tenant row** via `POST /api/admin/restaurants` (with a seeded menu), so each new restaurant immediately has its own website, dashboard and AI agent. Admin endpoints (`/api/admin/stats`, `/api/admin/restaurants`) are open in the demo — protect them behind admin auth in production.
 
 ### AI agent + backend (Phase 3)
 

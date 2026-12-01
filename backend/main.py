@@ -107,6 +107,13 @@ class StatusIn(BaseModel):
     status: str
 
 
+class RestaurantIn(BaseModel):
+    name: str
+    city: str = ""
+    slug: str | None = None
+    seed_menu: bool = True
+
+
 # ---------- routes ----------
 @app.get("/api/health")
 async def health():
@@ -241,6 +248,57 @@ async def set_status(code: str, body: StatusIn):
         if res.rowcount == 0:
             raise HTTPException(404, "order not found")
     return {"code": code, "status": body.status}
+
+
+# ---------- super-admin (platform owner) ----------
+# NOTE: these are open in the demo. In production, protect them behind admin auth.
+@app.get("/api/admin/stats")
+async def admin_stats():
+    if db.SessionLocal is None:
+        return {"configured": False, "restaurants": 0, "orders": 0, "revenue": 0}
+    async with db.SessionLocal() as s:
+        rests = (await s.execute(select(db.Restaurant))).scalars().all()
+        orders = (await s.execute(select(db.Order))).scalars().all()
+        return {"configured": True, "restaurants": len(rests), "orders": len(orders),
+                "revenue": sum(o.total for o in orders)}
+
+
+@app.get("/api/admin/restaurants")
+async def admin_restaurants():
+    if db.SessionLocal is None:
+        return {"restaurants": []}
+    async with db.SessionLocal() as s:
+        rests = (await s.execute(select(db.Restaurant))).scalars().all()
+        out = []
+        for r in rests:
+            orders = (await s.execute(select(db.Order).where(db.Order.restaurant_id == r.id))).scalars().all()
+            out.append({"slug": r.slug, "name": r.name, "city": r.city, "orders": len(orders),
+                        "revenue": sum(o.total for o in orders), "created_at": r.created_at.isoformat()})
+        return {"restaurants": out}
+
+
+@app.post("/api/admin/restaurants")
+async def admin_create_restaurant(body: RestaurantIn):
+    _need_db()
+    import re as _re
+    slug = body.slug or _re.sub(r"[^a-z0-9]+", "-", body.name.lower()).strip("-")
+    if not slug:
+        raise HTTPException(400, "invalid name")
+    async with db.SessionLocal() as s:
+        existing = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none()
+        if existing:
+            raise HTTPException(409, "a restaurant with this name already exists")
+        rest = db.Restaurant(slug=slug, name=body.name, city=body.city, gst_rate=0.05,
+                             delivery_fee=30, free_delivery_above=299)
+        s.add(rest)
+        await s.flush()
+        if body.seed_menu:
+            for m in SEED["items"]:
+                s.add(db.MenuItem(restaurant_id=rest.id, id=m["id"], name_en=m["name_en"], name_hi=m["name_hi"],
+                                  name_gu=m["name_gu"], price=m["price"], veg=m["veg"], jain=m.get("jain", False),
+                                  category=m["category"], emoji=m["emoji"], sold30d=m["sold30d"]))
+        await s.commit()
+    return {"slug": slug, "name": body.name, "city": body.city, "orders": 0, "revenue": 0}
 
 
 @app.post("/api/voice/exotel")

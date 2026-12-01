@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>RestroAI — Super Admin (Platform)</title>
+<style>
+  :root{
+    --cream:#fbf6ee;--paper:#fffdf9;--panel:#ffffff;--ink:#2a1f1a;--muted:#7a6a5f;--faint:#a89686;--line:#eadfce;--line2:#f1e9db;
+    --saffron:#e8891c;--saffron-dark:#c96f0b;--chili:#b8322a;--leaf:#2f7d4a;--indigo:#4f46e5;
+    --c1:#257de0;--c2:#f47230;--c3:#00b894;--c4:#f2a600;--c5:#ee7fac;--c6:#008a17;
+    --good:#0aac23;--warn:#d98a00;--crit:#dc3c3d;
+    --grid:#efe7d8;
+    --sans:ui-sans-serif,system-ui,-apple-system,"Segoe UI",Roboto,"Noto Sans",sans-serif;
+    --display:ui-serif,Georgia,"Times New Roman",serif;
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--cream);color:var(--ink);font-family:var(--sans);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+  button{font-family:inherit;cursor:pointer;border:none;background:none;color:inherit}
+  input,select{font-family:inherit;font-size:14px}
+  .tab{font-variant-numeric:tabular-nums}
+  ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--line);border-radius:8px}
+
+  .shell{display:grid;grid-template-columns:238px 1fr;min-height:100vh}
+  aside.nav{background:#1b1430;color:#e9e4f5;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:18px 12px}
+  .brand{display:flex;align-items:center;gap:10px;padding:8px 10px 16px}
+  .brand .mark{width:34px;height:34px;border-radius:9px;background:linear-gradient(135deg,var(--indigo),var(--chili));display:flex;align-items:center;justify-content:center;font-size:17px}
+  .brand b{font-family:var(--display);font-size:16px;font-weight:700}
+  .brand small{display:block;font-size:11px;color:#a99fce;font-weight:400;font-family:var(--sans)}
+  .navscroll{flex:1;overflow-y:auto;margin-top:6px}
+  .navlbl{font-size:10px;text-transform:uppercase;letter-spacing:.12em;color:#8578ad;padding:12px 12px 6px}
+  .navitem{display:flex;align-items:center;gap:11px;width:100%;padding:9px 12px;border-radius:9px;color:#c9c1e4;font-size:13.5px;font-weight:500;text-align:left}
+  .navitem:hover{background:rgba(255,255,255,.07);color:#fff}
+  .navitem.on{background:var(--indigo);color:#fff}
+  .navitem svg{width:17px;height:17px;flex:none}
+  .navfoot{border-top:1px solid rgba(255,255,255,.1);padding:12px 10px 4px;font-size:11px;color:#8578ad}
+
+  main{min-width:0;display:flex;flex-direction:column}
+  .topbar{position:sticky;top:0;z-index:20;background:rgba(251,246,238,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:16px;padding:14px 28px}
+  .topbar h1{font-size:19px;font-weight:700}
+  .topbar .sub{font-size:12.5px;color:var(--muted)}
+  .live{margin-left:auto;display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}
+  .livedot{width:8px;height:8px;border-radius:999px;background:var(--good);animation:pl 1.8s infinite}
+  @keyframes pl{50%{opacity:.4}}
+  .content{padding:24px 28px 56px;max-width:1300px;width:100%}
+  .view{display:none}.view.on{display:block;animation:fu .25s ease-out both}
+  @keyframes fu{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
+
+  .card{background:var(--panel);border:1px solid var(--line);border-radius:14px;box-shadow:0 1px 2px rgba(42,31,26,.03)}
+  .grid{display:grid;gap:16px}
+  .kpis{grid-template-columns:repeat(6,1fr)}
+  .kpi{padding:16px 18px}
+  .kpi .lbl{font-size:12px;color:var(--muted)}
+  .kpi .val{font-size:24px;font-weight:700;margin-top:6px;letter-spacing:-.5px}
+  .kpi .dl{font-size:12px;margin-top:4px}
+  .up{color:var(--good)}.down{color:var(--crit)}.muted{color:var(--muted)}
+  h3.ct{font-size:14px;font-weight:600}
+  .cap{font-size:12px;color:var(--muted);margin-bottom:14px}
+  .pad{padding:18px}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+  .wide-narrow{display:grid;grid-template-columns:1.6fr 1fr;gap:16px}
+  .three{display:grid;grid-template-columns:1fr 1fr 1fr;gap:16px}
+
+  svg.chart{display:block;width:100%;overflow:visible}
+  .gridln{stroke:var(--grid);stroke-width:1}.axlbl{fill:var(--muted);font-size:11px}
+  .lg{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px;font-size:12px;color:var(--muted)}
+  .lg span{display:inline-flex;align-items:center;gap:6px}.sw{width:10px;height:10px;border-radius:3px}
+  .tt{position:fixed;z-index:60;pointer-events:none;background:var(--ink);color:#fff;font-size:12px;padding:7px 10px;border-radius:8px;box-shadow:0 6px 20px rgba(0,0,0,.25);opacity:0;transition:.1s;white-space:nowrap}
+
+  table{width:100%;border-collapse:collapse;font-size:13px}
+  th{text-align:left;font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600;padding:10px 12px;border-bottom:1px solid var(--line)}
+  td{padding:11px 12px;border-bottom:1px solid var(--line2);vertical-align:middle}
+  tr:last-child td{border-bottom:none}
+  tbody tr:hover{background:var(--cream)}
+  .tnum{text-align:right;font-variant-numeric:tabular-nums}
+  .pill{display:inline-flex;align-items:center;gap:5px;padding:2px 9px;border-radius:999px;font-size:11.5px;font-weight:600}
+  .pl-basic{background:#eef1f6;color:#55617a}.pl-pro{background:#e7f0fb;color:#1a5fab}.pl-ent{background:#efe9fb;color:#5b3fc4}
+  .st-active{background:#def2e2;color:#157a28}.st-trial{background:#fdf2d6;color:#8a6a00}.st-paused{background:#f3e7e7;color:#9a4b4b}
+  .live-tag{background:#def2e2;color:#157a28;font-size:9px;padding:0 5px;border-radius:4px;font-weight:700;letter-spacing:.03em}
+  .av{width:30px;height:30px;border-radius:8px;display:inline-flex;align-items:center;justify-content:center;font-size:15px;background:var(--cream);border:1px solid var(--line)}
+
+  .btn{display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 15px;border-radius:9px;font-weight:600;font-size:13px}
+  .btn-p{background:var(--indigo);color:#fff}.btn-p:hover{opacity:.92}
+  .btn-o{border:1px solid var(--line);background:var(--paper)}.btn-o:hover{border-color:var(--faint)}
+  .btn-sm{height:32px;padding:0 11px;font-size:12.5px;border-radius:8px}
+  .linkbtn{color:var(--indigo);font-weight:600}
+
+  .bars .row{display:flex;align-items:center;gap:10px;margin:9px 0}
+  .bars .nm{width:160px;font-size:12.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:6px}
+  .bars .track{flex:1;height:16px;background:var(--line2);border-radius:5px;overflow:hidden}
+  .bars .fill{height:100%;border-radius:5px}
+  .bars .vv{width:72px;text-align:right;font-size:12.5px;font-weight:600;font-variant-numeric:tabular-nums}
+
+  .plan{display:flex;flex-direction:column;border:1px solid var(--line);border-radius:14px;padding:20px;background:var(--paper)}
+  .plan.feat{border-color:var(--indigo);box-shadow:0 0 0 1px var(--indigo)}
+  .plan h3{font-size:16px;font-weight:700}
+  .plan .price{font-size:28px;font-weight:800;margin:8px 0}
+  .plan .price span{font-size:13px;font-weight:500;color:var(--muted)}
+  .plan ul{list-style:none;margin-top:12px;display:flex;flex-direction:column;gap:7px;font-size:13px}
+  .plan li{display:flex;gap:8px;align-items:flex-start}.plan li svg{color:var(--leaf);flex:none;margin-top:2px}
+  .plan .cnt{margin-top:auto;padding-top:14px;font-size:12px;color:var(--muted)}
+
+  .scrim{position:fixed;inset:0;background:rgba(27,20,48,.45);z-index:40;opacity:0;visibility:hidden;transition:.2s}
+  .scrim.on{opacity:1;visibility:visible}
+  .modal{position:fixed;top:50%;left:50%;transform:translate(-50%,-48%);width:440px;max-width:94vw;background:var(--paper);border-radius:16px;z-index:41;box-shadow:0 20px 60px rgba(0,0,0,.3);opacity:0;visibility:hidden;transition:.2s}
+  .modal.on{opacity:1;visibility:visible;transform:translate(-50%,-50%)}
+  .mhdr{display:flex;align-items:center;justify-content:space-between;padding:16px 20px;border-bottom:1px solid var(--line)}
+  .mhdr h2{font-size:16px;font-weight:700}
+  .mbody{padding:18px 20px;display:flex;flex-direction:column;gap:14px}
+  .fld{display:flex;flex-direction:column;gap:5px;font-size:13px;font-weight:500}
+  .inp{height:40px;border:1px solid var(--line);background:#fff;border-radius:9px;padding:0 11px;outline:none}
+  .inp:focus{border-color:var(--indigo)}
+  .seg{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+  .seg button{height:40px;border:1px solid var(--line);background:#fff;border-radius:9px;font-size:13px;font-weight:600;color:var(--muted)}
+  .seg button.on{border-color:var(--indigo);background:#efe9fb;color:#5b3fc4}
+  .mfoot{padding:14px 20px;border-top:1px solid var(--line);display:flex;justify-content:flex-end;gap:10px}
+  .banner{background:#eef1fb;border:1px solid #cdd6f5;border-radius:11px;padding:12px 14px;font-size:13px;line-height:1.55;color:#3a4a80;margin-bottom:16px}
+  .banner b{color:#293a6e}
+  .toggle{width:36px;height:21px;border-radius:999px;background:var(--line);position:relative;transition:.2s;flex:none;display:inline-block}
+  .toggle.on{background:var(--good)}
+  .toggle i{position:absolute;top:2px;left:2px;width:17px;height:17px;border-radius:999px;background:#fff;transition:.2s}
+  .toggle.on i{left:17px}
+  .mobile-only{display:none}
+  @media(max-width:1100px){.kpis{grid-template-columns:repeat(3,1fr)}.two,.wide-narrow,.three{grid-template-columns:1fr}}
+  @media(max-width:820px){.shell{grid-template-columns:1fr}aside.nav{position:fixed;z-index:50;transform:translateX(-100%);transition:.25s;width:238px}aside.nav.open{transform:translateX(0)}.mobile-only{display:inline-flex}.content{padding:18px 16px 48px}.topbar{padding:12px 16px}.kpis{grid-template-columns:1fr 1fr}}
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="nav" id="sidebar"></aside>
+  <main>
+    <div class="topbar" id="topbar"></div>
+    <div class="content" id="content"></div>
+  </main>
+</div>
+<div class="scrim" id="scrim" onclick="closeModal()"></div>
+<div class="modal" id="modal"></div>
+<div class="tt" id="tt"></div>
+
+<script>
+var API="https://restro-ai-api.onrender.com";
+function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
+var rnd=mulberry32(77240101);
+function ri(a,b){return Math.floor(rnd()*(b-a+1))+a}
+function inr(n){return"₹"+Math.round(n).toLocaleString("en-IN")}
+function inrk(n){return n>=10000000?"₹"+(n/10000000).toFixed(2)+"Cr":n>=100000?"₹"+(n/100000).toFixed(1)+"L":n>=1000?"₹"+(n/1000).toFixed(0)+"k":"₹"+Math.round(n)}
+
+var PLANS={
+ Basic:{price:2999,mins:500,color:"var(--c1)",cls:"pl-basic",feats:["Website + online ordering","Owner dashboard","1 outlet","500 AI call minutes/mo","Email support"]},
+ Pro:{price:6999,mins:2000,color:"var(--c3)",cls:"pl-pro",feats:["Everything in Basic","AI combo engine","Sales analytics + forecast","2,000 AI call minutes/mo","WhatsApp billing","Priority support"]},
+ Enterprise:{price:14999,mins:8000,color:"var(--indigo)",cls:"pl-ent",feats:["Everything in Pro","Multi-outlet (up to 10)","Customer CRM + campaigns","8,000 AI call minutes/mo","Custom AI voice & number","Dedicated manager"]}
+};
+var CITIES=["Surat","Ahmedabad","Vadodara","Rajkot","Surat","Anand","Surat","Bharuch","Navsari"];
+var CUISINES=["🍛","🍕","🍔","🥘","🍜","🧁","☕","🍗","🥗"];
+var NAMES=["Tandoori Nights","Pizza Junction","Burger Barn","Rasoi Express","Dragon Wok","Sweet Tooth Bakery","Chai Point Cafe","Grill House","The Green Bowl","Biryani Blues","Kathiyawadi Rasoi"];
+var STATUS=["active","active","active","active","trial","active","paused","active","trial","active","active"];
+
+// demo tenants (platform looks populated); the real Spice Garden is merged from the backend
+var tenants=[];
+NAMES.forEach(function(n,i){
+ var plan=["Pro","Basic","Pro","Enterprise","Basic","Pro","Basic","Enterprise","Basic","Pro","Pro"][i];
+ var orders=ri(300,2600),status=STATUS[i];
+ tenants.push({slug:"demo-"+i,name:n,city:CITIES[i%CITIES.length],em:CUISINES[i%CUISINES.length],plan:plan,status:status,
+  orders:orders,revenue:orders*ri(260,420),callMins:ri(120,PLANS[plan].mins),aiCost:ri(400,3200),
+  joined:ri(1,340),number:"+91 "+ri(70,99)+"000 "+ri(10000,99999),
+  feat:{combos:plan!=="Basic",crm:plan==="Enterprise",whatsapp:plan!=="Basic"},real:false});
+});
+// Spice Garden placeholder (real stats fetched on load)
+var SG={slug:"spice-garden",name:"Spice Garden",city:"Surat",em:"🍲",plan:"Enterprise",status:"active",
+ orders:0,revenue:0,callMins:ri(600,1400),aiCost:ri(1800,2600),joined:1,number:"+91 90000 00000",
+ feat:{combos:true,crm:true,whatsapp:true},real:true};
+tenants.unshift(SG);
+
+function activeTenants(){return tenants.filter(function(t){return t.status!=="paused"})}
+function mrr(){return activeTenants().reduce(function(s,t){return s+PLANS[t.plan].price},0)}
+function platformGMV(){return tenants.reduce(function(s,t){return s+t.revenue},0)}
+function totalOrders(){return tenants.reduce(function(s,t){return s+t.orders},0)}
+function totalMins(){return tenants.reduce(function(s,t){return s+t.callMins},0)}
+
+// ---- live backend ----
+async function loadLive(){
+ try{
+  var res=await fetch(API+"/api/admin/restaurants");
+  if(res.ok){var j=await res.json();
+   (j.restaurants||[]).forEach(function(r){
+    var t=tenants.find(function(x){return x.slug===r.slug});
+    if(t){t.orders=r.orders||t.orders;if(r.revenue)t.revenue=r.revenue;t.real=true;t.city=r.city||t.city;t.name=r.name;}
+    else{tenants.push({slug:r.slug,name:r.name,city:r.city||"—",em:"🍽️",plan:"Basic",status:"trial",orders:r.orders||0,revenue:r.revenue||0,callMins:0,aiCost:0,joined:0,number:"— assign —",feat:{combos:false,crm:false,whatsapp:true},real:true});}
+   });
+   render();
+  }
+ }catch(e){}
+}
+
+// ---- charts ----
+var TT=document.getElementById("tt");
+function showTT(e,h){TT.innerHTML=h;TT.style.opacity=1;TT.style.left=Math.min(e.clientX+14,innerWidth-TT.offsetWidth-8)+"px";TT.style.top=(e.clientY-TT.offsetHeight-10)+"px"}
+function hideTT(){TT.style.opacity=0}
+function lineChart(data,opts){
+ opts=opts||{};var W=opts.w||680,H=opts.h||220,pl=46,pr=14,pt=14,pb=26;
+ var max=Math.max.apply(null,data.map(function(d){return d.v}))*1.1||1;var iw=W-pl-pr,ih=H-pt-pb;
+ var xs=function(i){return pl+(data.length<=1?iw/2:i/(data.length-1)*iw)},ys=function(v){return pt+ih-(v/max)*ih};
+ var gl="";for(var g=0;g<=4;g++){var vy=pt+ih-g/4*ih;gl+='<line class="gridln" x1="'+pl+'" y1="'+vy+'" x2="'+(W-pr)+'" y2="'+vy+'"/><text class="axlbl" x="'+(pl-8)+'" y="'+(vy+3)+'" text-anchor="end">'+inrk(max*g/4)+'</text>'}
+ var area="M"+pl+","+(pt+ih),lp="";data.forEach(function(d,i){var X=xs(i),Y=ys(d.v);area+=" L"+X+","+Y;lp+=(i?" L":"M")+X+","+Y});area+=" L"+(pl+iw)+","+(pt+ih)+" Z";
+ var xl="",dots="";data.forEach(function(d,i){if(i%2===0||i===data.length-1)xl+='<text class="axlbl" x="'+xs(i)+'" y="'+(H-8)+'" text-anchor="middle">'+d.l+'</text>';dots+='<circle cx="'+xs(i)+'" cy="'+ys(d.v)+'" r="9" fill="transparent" style="cursor:pointer" onmousemove="showTT(event,\'<b>'+d.l+'</b><br>'+inr(d.v)+'\')" onmouseleave="hideTT()"/>'});
+ return '<svg class="chart" viewBox="0 0 '+W+' '+H+'" style="height:'+H+'px"><defs><linearGradient id="g1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="var(--indigo)" stop-opacity="0.25"/><stop offset="1" stop-color="var(--indigo)" stop-opacity="0"/></linearGradient></defs>'+gl+'<path d="'+area+'" fill="url(#g1)"/><path d="'+lp+'" fill="none" stroke="var(--indigo)" stroke-width="2.5" stroke-linejoin="round"/>'+dots+xl+'</svg>';
+}
+function donut(segs,opts){
+ opts=opts||{};var S=180,r=70,sw=26,cx=S/2,cy=S/2,C=2*Math.PI*r;var tot=segs.reduce(function(s,x){return s+x.v},0)||1;var off=0,arcs="";
+ segs.forEach(function(sg){var len=sg.v/tot*C;arcs+='<circle cx="'+cx+'" cy="'+cy+'" r="'+r+'" fill="none" stroke="'+sg.c+'" stroke-width="'+sw+'" stroke-dasharray="'+(len-2)+' '+(C-len+2)+'" stroke-dashoffset="'+(-off)+'" transform="rotate(-90 '+cx+' '+cy+')" style="cursor:pointer" onmousemove="showTT(event,\'<b>'+sg.l+'</b><br>'+Math.round(sg.v/tot*100)+'% · '+sg.extra+'\')" onmouseleave="hideTT()"/>';off+=len});
+ return '<svg class="chart" viewBox="0 0 '+S+' '+S+'" style="height:'+S+'px;width:'+S+'px;margin:0 auto">'+arcs+'<text x="'+cx+'" y="'+(cy-3)+'" text-anchor="middle" style="font-size:20px;font-weight:700;fill:var(--ink)">'+opts.center+'</text><text x="'+cx+'" y="'+(cy+15)+'" text-anchor="middle" style="font-size:11px;fill:var(--muted)">'+opts.sub+'</text></svg>';
+}
+function vbars(data,opts){
+ opts=opts||{};var W=opts.w||680,H=opts.h||200,pl=40,pr=10,pt=12,pb=24;var max=Math.max.apply(null,data.map(function(d){return d.v}))*1.12||1;var iw=W-pl-pr,ih=H-pt-pb,gap=iw/data.length,bw=gap*0.6;
+ var gl="";for(var g=0;g<=3;g++){var vy=pt+ih-g/3*ih;gl+='<line class="gridln" x1="'+pl+'" y1="'+vy+'" x2="'+(W-pr)+'" y2="'+vy+'"/><text class="axlbl" x="'+(pl-7)+'" y="'+(vy+3)+'" text-anchor="end">'+inrk(max*g/3)+'</text>'}
+ var bars="";data.forEach(function(d,i){var x=pl+i*gap+(gap-bw)/2,bh=d.v/max*ih,y=pt+ih-bh;bars+='<rect x="'+x+'" y="'+y+'" width="'+bw+'" height="'+Math.max(bh,1)+'" rx="4" fill="var(--indigo)" style="cursor:pointer" onmousemove="showTT(event,\'<b>'+d.l+'</b><br>'+inr(d.v)+'\')" onmouseleave="hideTT()"/><text class="axlbl" x="'+(x+bw/2)+'" y="'+(H-8)+'" text-anchor="middle">'+d.l+'</text>'});
+ return '<svg class="chart" viewBox="0 0 '+W+' '+H+'" style="height:'+H+'px">'+gl+bars+'</svg>';
+}
+function bars(rows,color){var max=Math.max.apply(null,rows.map(function(r){return r.v}))||1;return '<div class="bars">'+rows.map(function(r){return '<div class="row"><div class="nm">'+(r.em?'<span>'+r.em+'</span>':'')+r.nm+'</div><div class="track"><div class="fill" style="width:'+(r.v/max*100)+'%;background:'+(color||"var(--indigo)")+'"></div></div><div class="vv">'+r.disp+'</div></div>'}).join("")+'</div>';}
+
+// ---- nav/render ----
+var NAV=[
+ {id:"overview",label:"Overview",ic:'<path d="M3 13h8V3H3zM13 21h8V11h-8zM13 3v6h8V3zM3 21h8v-6H3z"/>'},
+ {id:"restaurants",label:"Restaurants",ic:'<path d="M3 21h18M5 21V7l8-4v18M19 21V11l-6-4M9 9v.01M9 12v.01M9 15v.01"/>'},
+ {id:"plans",label:"Plans & Billing",ic:'<rect x="2" y="5" width="20" height="14" rx="2"/><path d="M2 10h20"/>'},
+ {id:"usage",label:"Usage",ic:'<path d="M3 3v18h18M7 14l3-4 3 3 4-6"/>'},
+ {id:"agents",label:"Agent Config",ic:'<path d="M12 2a3 3 0 00-3 3v7a3 3 0 006 0V5a3 3 0 00-3-3zM19 10a7 7 0 01-14 0M12 19v3"/>'},
+ {id:"analytics",label:"Analytics",ic:'<path d="M21 21H3V3M7 15l4-4 3 3 5-6"/>'},
+ {id:"settings",label:"Platform Settings",ic:'<circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.1-1l2-1.6-2-3.4-2.4 1a7 7 0 00-1.7-1L16.5 2h-4l-.3 2.6a7 7 0 00-1.7 1l-2.4-1-2 3.4 2 1.6a7 7 0 000 2l-2 1.6 2 3.4 2.4-1a7 7 0 001.7 1l.3 2.4h4l.3-2.6a7 7 0 001.7-1l2.4 1 2-3.4-2-1.6a7 7 0 00.1-1z"/>'}
+];
+var state={view:"overview"};
+function icon(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'}
+function renderNav(){
+ var h='<div class="brand"><div class="mark">⚡</div><div><b>RestroAI</b><small>Super Admin · Platform</small></div></div><div class="navscroll"><div class="navlbl">Platform</div>';
+ NAV.forEach(function(n){h+='<button class="navitem '+(state.view===n.id?"on":"")+'" onclick="goView(\''+n.id+'\')">'+icon(n.ic)+'<span>'+n.label+'</span></button>'});
+ h+='</div><div class="navfoot">'+tenants.length+' restaurants · MRR '+inrk(mrr())+'<br>Your SaaS control panel</div>';
+ document.getElementById("sidebar").innerHTML=h;
+}
+var TITLES={overview:["Platform Overview","How your whole RestroAI business is doing"],restaurants:["Restaurants","Every restaurant on your platform"],plans:["Plans & Billing","Subscriptions and recurring revenue"],usage:["Usage","AI minutes, orders & cost per restaurant"],agents:["Agent Config","Riya's number, language & voice per restaurant"],analytics:["Platform Analytics","Growth, revenue & call volume"],settings:["Platform Settings","Your RestroAI account"]};
+function renderTop(){var t=TITLES[state.view];document.getElementById("topbar").innerHTML='<button class="mobile-only" style="font-size:22px" onclick="document.getElementById(\'sidebar\').classList.toggle(\'open\')">☰</button><div><h1>'+t[0]+'</h1><div class="sub">'+t[1]+'</div></div><div class="live"><span class="livedot"></span>Platform live · Mon 1 Dec</div>';}
+function kpi(l,v,d,dir){return '<div class="card kpi"><div class="lbl">'+l+'</div><div class="val tab">'+v+'</div>'+(d?'<div class="dl '+(dir||"muted")+'">'+(dir==="up"?"▲ ":dir==="down"?"▼ ":"")+d+'</div>':'')+'</div>'}
+function planPill(p){return '<span class="pill '+PLANS[p].cls+'">'+p+'</span>'}
+function stPill(s){var m={active:"st-active",trial:"st-trial",paused:"st-paused"};return '<span class="pill '+m[s]+'">'+s.charAt(0).toUpperCase()+s.slice(1)+'</span>'}
+
+function vOverview(){
+ var planCounts={Basic:0,Pro:0,Enterprise:0};activeTenants().forEach(function(t){planCounts[t.plan]++});
+ var mrrSeries=[];var base=mrr()*0.45;for(var i=0;i<12;i++){var m=["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][i];mrrSeries.push({l:m,v:Math.round(base*(1+i*0.11)*(0.96+rnd()*0.08))})}
+ mrrSeries[11].v=mrr();
+ var top=tenants.slice().sort(function(a,b){return b.revenue-a.revenue}).slice(0,6);
+ var recent=tenants.slice().sort(function(a,b){return a.joined-b.joined}).slice(0,5);
+ return '<div class="grid kpis" style="margin-bottom:16px">'+
+   kpi("Restaurants",tenants.length,activeTenants().length+" active","up")+
+   kpi("MRR",inrk(mrr()),"+14% MoM","up")+
+   kpi("ARR",inrk(mrr()*12),"run-rate","muted")+
+   kpi("Orders (30d)",totalOrders().toLocaleString("en-IN"),"all tenants","up")+
+   kpi("AI call minutes",totalMins().toLocaleString("en-IN"),"this month","up")+
+   kpi("GMV processed",inrk(platformGMV()),"30-day","up")+
+  '</div>'+
+  '<div class="wide-narrow" style="margin-bottom:16px">'+
+   '<div class="card pad"><h3 class="ct">Monthly recurring revenue</h3><div class="cap">Last 12 months</div>'+lineChart(mrrSeries,{w:700,h:240})+'</div>'+
+   '<div class="card pad"><h3 class="ct">Restaurants by plan</h3><div class="cap">Active subscriptions</div>'+
+    donut([{l:"Basic",v:planCounts.Basic,c:"var(--c1)",extra:planCounts.Basic+" restaurants"},{l:"Pro",v:planCounts.Pro,c:"var(--c3)",extra:planCounts.Pro+" restaurants"},{l:"Enterprise",v:planCounts.Enterprise,c:"var(--indigo)",extra:planCounts.Enterprise+" restaurants"}],{center:activeTenants().length,sub:"active"})+
+    '<div class="lg"><span><span class="sw" style="background:var(--c1)"></span>Basic</span><span><span class="sw" style="background:var(--c3)"></span>Pro</span><span><span class="sw" style="background:var(--indigo)"></span>Enterprise</span></div></div>'+
+  '</div>'+
+  '<div class="two">'+
+   '<div class="card pad"><h3 class="ct">Top restaurants by GMV</h3><div class="cap">30-day order value</div>'+bars(top.map(function(t){return{nm:t.name+(t.real?' ':''),em:t.em,v:t.revenue,disp:inrk(t.revenue)}}))+'</div>'+
+   '<div class="card"><div class="pad" style="padding-bottom:4px"><h3 class="ct">Recent signups</h3><div class="cap">Newest restaurants</div></div><table><tbody>'+recent.map(function(t){return '<tr><td><div style="display:flex;align-items:center;gap:10px"><span class="av">'+t.em+'</span><div><div style="font-weight:600">'+t.name+(t.real?' <span class="live-tag">LIVE</span>':'')+'</div><div class="muted">'+t.city+'</div></div></div></td><td>'+planPill(t.plan)+'</td><td class="tnum muted">'+(t.joined===0?"just now":t.joined+"d ago")+'</td></tr>'}).join("")+'</tbody></table></div>'+
+  '</div>';
+}
+function vRestaurants(){
+ var rows=tenants.map(function(t){
+  return '<tr><td><div style="display:flex;align-items:center;gap:10px"><span class="av">'+t.em+'</span><div><div style="font-weight:600">'+t.name+(t.real?' <span class="live-tag">LIVE</span>':'')+'</div><div class="muted tab">'+t.number+'</div></div></div></td>'+
+   '<td>'+t.city+'</td><td>'+planPill(t.plan)+'</td><td>'+stPill(t.status)+'</td>'+
+   '<td class="tnum tab">'+t.orders.toLocaleString("en-IN")+'</td><td class="tnum tab">'+inrk(t.revenue)+'</td><td class="tnum tab">'+t.callMins+'</td>'+
+   '<td><a class="linkbtn" href="/dashboard/" target="_blank">Open ↗</a></td></tr>';
+ }).join("");
+ return '<div class="banner">🏢 Every restaurant you onboard gets its own website, dashboard and AI agent — all isolated by tenant. Tiles tagged <b>LIVE</b> are real tenants in your database. <b>Onboard a restaurant</b> to create a real one now.</div>'+
+  '<div class="card"><div class="pad" style="padding-bottom:0;display:flex;justify-content:space-between;align-items:center"><div><h3 class="ct">'+tenants.length+' restaurants</h3><div class="cap">Across the platform</div></div><button class="btn btn-p" onclick="openOnboard()">+ Onboard restaurant</button></div>'+
+  '<table><thead><tr><th>Restaurant</th><th>City</th><th>Plan</th><th>Status</th><th class="tnum">Orders 30d</th><th class="tnum">GMV</th><th class="tnum">AI min</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+function vPlans(){
+ var counts={Basic:0,Pro:0,Enterprise:0},mrrBy={Basic:0,Pro:0,Enterprise:0};
+ activeTenants().forEach(function(t){counts[t.plan]++;mrrBy[t.plan]+=PLANS[t.plan].price});
+ var cards=Object.keys(PLANS).map(function(p){var P=PLANS[p];return '<div class="plan '+(p==="Pro"?"feat":"")+'"><h3>'+p+(p==="Pro"?' <span class="pill pl-pro" style="font-size:10px">Popular</span>':'')+'</h3><div class="price">'+inr(P.price)+'<span>/mo</span></div><ul>'+P.feats.map(function(f){return '<li>'+icon('<path d="M20 6 9 17l-5-5"/>')+f+'</li>'}).join("")+'</ul><div class="cnt">'+counts[p]+' restaurants · '+inrk(mrrBy[p])+' MRR</div></div>'}).join("");
+ var invoices=tenants.slice(0,7).map(function(t,i){var paid=i>0||t.status==="active";return '<tr><td class="tab">INV-'+(4810+i)+'</td><td>'+t.name+'</td><td>'+planPill(t.plan)+'</td><td class="tnum tab">'+inr(PLANS[t.plan].price)+'</td><td><span class="pill '+(paid?"st-active":"st-trial")+'">'+(paid?"Paid":"Due")+'</span></td></tr>'}).join("");
+ return '<div class="three" style="margin-bottom:16px">'+cards+'</div>'+
+  '<div class="wide-narrow">'+
+   '<div class="card"><div class="pad" style="padding-bottom:4px"><h3 class="ct">Recent invoices</h3><div class="cap">Monthly subscription billing</div></div><table><thead><tr><th>Invoice</th><th>Restaurant</th><th>Plan</th><th class="tnum">Amount</th><th>Status</th></tr></thead><tbody>'+invoices+'</tbody></table></div>'+
+   '<div class="card pad"><h3 class="ct">MRR by plan</h3><div class="cap">Revenue split</div>'+bars([{nm:"Enterprise",v:mrrBy.Enterprise,disp:inrk(mrrBy.Enterprise)},{nm:"Pro",v:mrrBy.Pro,disp:inrk(mrrBy.Pro)},{nm:"Basic",v:mrrBy.Basic,disp:inrk(mrrBy.Basic)}])+'<div style="margin-top:14px;padding-top:14px;border-top:1px solid var(--line);display:flex;justify-content:space-between;font-weight:700"><span>Total MRR</span><span class="tab">'+inr(mrr())+'</span></div></div>'+
+  '</div>';
+}
+function vUsage(){
+ var rows=tenants.map(function(t){var lim=PLANS[t.plan].mins,pct=Math.min(100,t.callMins/lim*100),over=t.callMins>lim;
+  return '<tr><td><div style="display:flex;align-items:center;gap:10px"><span class="av">'+t.em+'</span><div style="font-weight:600">'+t.name+(t.real?' <span class="live-tag">LIVE</span>':'')+'</div></div></td><td>'+planPill(t.plan)+'</td>'+
+   '<td style="min-width:200px"><div style="display:flex;align-items:center;gap:8px"><div class="track" style="flex:1;height:14px;background:var(--line2);border-radius:5px;overflow:hidden"><div style="height:100%;width:'+pct+'%;border-radius:5px;background:'+(over?"var(--crit)":pct>80?"var(--warn)":"var(--leaf)")+'"></div></div><span class="tab" style="font-size:12px;width:92px;text-align:right">'+t.callMins+'/'+lim+' min</span></div></td>'+
+   '<td class="tnum tab">'+t.orders.toLocaleString("en-IN")+'</td><td class="tnum tab">'+inr(t.aiCost)+'</td><td>'+(over?'<span class="pill st-paused">Overage</span>':'<span class="pill st-active">OK</span>')+'</td></tr>';
+ }).join("");
+ return '<div class="grid kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">'+
+   kpi("AI minutes used",totalMins().toLocaleString("en-IN"),"this month","up")+
+   kpi("AI cost (your spend)",inrk(tenants.reduce(function(s,t){return s+t.aiCost},0)),"STT+LLM+TTS","muted")+
+   kpi("Avg min / restaurant",Math.round(totalMins()/tenants.length),"per month","muted")+
+   kpi("Over-limit",tenants.filter(function(t){return t.callMins>PLANS[t.plan].mins}).length,"need upgrade","down")+
+  '</div>'+
+  '<div class="card"><div class="pad" style="padding-bottom:4px"><h3 class="ct">Per-restaurant usage</h3><div class="cap">AI call minutes vs plan limit · AI cost is what you pay the providers (Sarvam/Gemini)</div></div><table><thead><tr><th>Restaurant</th><th>Plan</th><th>AI minutes</th><th class="tnum">Orders</th><th class="tnum">AI cost</th><th>Status</th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+function vAgents(){
+ var LANGS=["Gujarati","Hindi","English"],VOICES=["Warm female","Male","Neutral"];
+ var rows=tenants.map(function(t,i){
+  return '<tr><td><div style="display:flex;align-items:center;gap:10px"><span class="av">'+t.em+'</span><div style="font-weight:600">'+t.name+(t.real?' <span class="live-tag">LIVE</span>':'')+'</div></div></td>'+
+   '<td class="tab">'+t.number+'</td><td>'+LANGS[i%3]+'</td><td>'+VOICES[i%3]+'</td>'+
+   '<td><span class="toggle '+(t.feat.combos?"on":"")+'"><i></i></span></td>'+
+   '<td>'+(t.number.indexOf("assign")>=0?'<button class="btn btn-o btn-sm" onclick="alert(\'Assign an Exotel number to '+t.name+'\')">Assign number</button>':stPill(t.status))+'</td></tr>';
+ }).join("");
+ return '<div class="banner">🎙️ Configure Riya for each restaurant — phone number (Exotel), primary language, voice and whether she upsells combos. Each tenant\'s agent is isolated.</div>'+
+  '<div class="card"><table><thead><tr><th>Restaurant</th><th>AI number</th><th>Language</th><th>Voice</th><th>Upsell combos</th><th></th></tr></thead><tbody>'+rows+'</tbody></table></div>';
+}
+function vAnalytics(){
+ var growth=[];for(var i=0;i<12;i++){growth.push({l:["J","F","M","A","M","J","J","A","S","O","N","D"][i],v:Math.round(tenants.length*(0.35+i*0.06))})}
+ growth[11].v=tenants.length;
+ var callVol=[];["Mon","Tue","Wed","Thu","Fri","Sat","Sun"].forEach(function(d){callVol.push({l:d,v:ri(2000,6500)})});
+ var planCounts={Basic:0,Pro:0,Enterprise:0};activeTenants().forEach(function(t){planCounts[t.plan]++});
+ return '<div class="grid kpis" style="grid-template-columns:repeat(4,1fr);margin-bottom:16px">'+
+   kpi("Net new (30d)","+4","restaurants","up")+kpi("Churn","1.8%","monthly","down")+kpi("Avg revenue / restaurant",inrk(mrr()/activeTenants().length),"MRR","muted")+kpi("Trial → paid","62%","conversion","up")+
+  '</div>'+
+  '<div class="two" style="margin-bottom:16px">'+
+   '<div class="card pad"><h3 class="ct">Restaurant growth</h3><div class="cap">Total on platform</div>'+vbars(growth.map(function(g){return{l:g.l,v:g.v}}),{w:640,h:210})+'</div>'+
+   '<div class="card pad"><h3 class="ct">Revenue by plan</h3><div class="cap">Share of MRR</div>'+donut([{l:"Basic",v:planCounts.Basic*PLANS.Basic.price,c:"var(--c1)",extra:"MRR"},{l:"Pro",v:planCounts.Pro*PLANS.Pro.price,c:"var(--c3)",extra:"MRR"},{l:"Enterprise",v:planCounts.Enterprise*PLANS.Enterprise.price,c:"var(--indigo)",extra:"MRR"}],{center:inrk(mrr()),sub:"MRR"})+'<div class="lg"><span><span class="sw" style="background:var(--c1)"></span>Basic</span><span><span class="sw" style="background:var(--c3)"></span>Pro</span><span><span class="sw" style="background:var(--indigo)"></span>Enterprise</span></div></div>'+
+  '</div>'+
+  '<div class="card pad"><h3 class="ct">AI call volume</h3><div class="cap">Total minutes handled by Riya across all restaurants this week</div>'+vbars(callVol,{w:1100,h:220})+'</div>';
+}
+function vSettings(){
+ return '<div class="two"><div class="card pad"><h3 class="ct">Platform</h3><div class="cap">Your RestroAI business</div><div style="display:flex;flex-direction:column;gap:14px;margin-top:4px">'+
+   '<label class="fld">Platform name<input class="inp" value="RestroAI"></label>'+
+   '<label class="fld">Billing currency<select class="inp"><option>INR (₹)</option><option>USD ($)</option></select></label>'+
+   '<label class="fld">Default trial length<input class="inp" value="14 days"></label>'+
+   '<label class="fld" style="flex-direction:row;align-items:center;justify-content:space-between">Auto-suspend on payment failure<span class="toggle on"><i></i></span></label>'+
+   '<label class="fld" style="flex-direction:row;align-items:center;justify-content:space-between">Seed demo menu for new restaurants<span class="toggle on"><i></i></span></label>'+
+  '</div></div>'+
+  '<div class="card pad" style="height:fit-content"><h3 class="ct">Connected services</h3><div class="cap">Platform-wide integrations</div><div style="display:flex;flex-direction:column;gap:10px;margin-top:4px">'+
+   [["🟢 Neon Postgres","Connected"],["🟢 Google Gemini","Connected"],["🟡 Sarvam AI (voice)","Add key"],["🟡 Exotel (phone)","Needs KYC"],["🟢 Render API","Live"]].map(function(x){return '<div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;border:1px solid var(--line);border-radius:10px"><span>'+x[0]+'</span><span class="muted" style="font-size:12px">'+x[1]+'</span></div>'}).join("")+
+  '</div></div></div>';
+}
+var VIEWS={overview:vOverview,restaurants:vRestaurants,plans:vPlans,usage:vUsage,agents:vAgents,analytics:vAnalytics,settings:vSettings};
+function render(){renderNav();renderTop();document.getElementById("content").innerHTML='<div class="view on">'+VIEWS[state.view]()+'</div>'}
+function goView(v){state.view=v;document.getElementById("sidebar").classList.remove("open");window.scrollTo(0,0);render()}
+
+// ---- onboard modal ----
+var onb={plan:"Pro"};
+function openOnboard(){
+ onb={plan:"Pro"};
+ document.getElementById("modal").innerHTML='<div class="mhdr"><h2>Onboard a restaurant</h2><button onclick="closeModal()" style="font-size:20px">×</button></div>'+
+  '<div class="mbody"><label class="fld">Restaurant name<input class="inp" id="onbName" placeholder="e.g. Kathiyawadi Rasoi"></label>'+
+  '<label class="fld">City<input class="inp" id="onbCity" placeholder="Surat" value="Surat"></label>'+
+  '<div class="fld">Plan<div class="seg" id="onbPlan">'+Object.keys(PLANS).map(function(p){return '<button class="'+(p==="Pro"?"on":"")+'" onclick="onb.plan=\''+p+'\';document.querySelectorAll(\'#onbPlan button\').forEach(function(b){b.classList.remove(\'on\')});this.classList.add(\'on\')">'+p+'<br><span style="font-weight:500;color:var(--muted);font-size:11px">'+inrk(PLANS[p].price)+'/mo</span></button>'}).join("")+'</div></div>'+
+  '<div id="onbMsg" style="font-size:12.5px;color:var(--muted)">A new tenant is created in your database with its own menu, dashboard and AI agent.</div></div>'+
+  '<div class="mfoot"><button class="btn btn-o" onclick="closeModal()">Cancel</button><button class="btn btn-p" id="onbGo" onclick="submitOnboard()">Create restaurant</button></div>';
+ document.getElementById("modal").classList.add("on");document.getElementById("scrim").classList.add("on");
+}
+function closeModal(){document.getElementById("modal").classList.remove("on");document.getElementById("scrim").classList.remove("on")}
+async function submitOnboard(){
+ var name=document.getElementById("onbName").value.trim(),city=document.getElementById("onbCity").value.trim();
+ if(!name){document.getElementById("onbMsg").innerHTML='<span style="color:var(--crit)">Please enter a restaurant name.</span>';return}
+ var btn=document.getElementById("onbGo");btn.textContent="Creating…";btn.disabled=true;
+ var created=null;
+ try{var res=await fetch(API+"/api/admin/restaurants",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({name:name,city:city})});
+  if(res.ok)created=await res.json();else{var e=await res.json().catch(function(){return{}});document.getElementById("onbMsg").innerHTML='<span style="color:var(--crit)">'+(e.detail||"Could not create (is the backend awake?)")+'</span>';btn.textContent="Create restaurant";btn.disabled=false;return;}
+ }catch(err){document.getElementById("onbMsg").innerHTML='<span style="color:var(--crit)">Backend unreachable — try again in a moment.</span>';btn.textContent="Create restaurant";btn.disabled=false;return;}
+ tenants.push({slug:created.slug,name:created.name,city:created.city||city,em:"🍽️",plan:onb.plan,status:"trial",orders:0,revenue:0,callMins:0,aiCost:0,joined:0,number:"— assign —",feat:{combos:onb.plan!=="Basic",crm:onb.plan==="Enterprise",whatsapp:true},real:true});
+ closeModal();state.view="restaurants";render();
+}
+document.addEventListener("keydown",function(e){if(e.key==="Escape")closeModal()});
+render();loadLive();
+</script>
+</body>
+</html>
