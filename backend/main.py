@@ -157,7 +157,7 @@ async def menu_for(slug: str):
             db.MenuItem.restaurant_id == rest.id, db.MenuItem.available == True))).scalars().all()  # noqa: E712
         items = [{"id": m.id, "name_en": m.name_en, "name_hi": m.name_hi, "name_gu": m.name_gu,
                   "price": m.price, "veg": m.veg, "jain": m.jain, "category": m.category,
-                  "emoji": m.emoji, "sold30d": m.sold30d} for m in rows]
+                  "emoji": m.emoji, "sold30d": m.sold30d, "cost": m.cost} for m in rows]
         cfg = {"slug": rest.slug, "name": rest.name, "city": rest.city, "gst_rate": rest.gst_rate,
                "delivery_fee": rest.delivery_fee, "free_delivery_above": rest.free_delivery_above}
         result = (items or MENU_CACHE, cfg)
@@ -181,6 +181,8 @@ class ChatIn(BaseModel):
     cart: list[CartLine] = []
     awaiting: str | None = None
     pending_combo: str | None = None
+    pending_boost: str | None = None
+    pending_price: int | None = None
     address: str | None = None
 
 
@@ -223,10 +225,54 @@ async def menu(restaurant: str = "spice-garden"):
         rows = (await s.execute(select(db.MenuItem).where(db.MenuItem.restaurant_id == rest.id))).scalars().all()
         items = [{"id": m.id, "name_en": m.name_en, "name_hi": m.name_hi, "name_gu": m.name_gu,
                   "price": m.price, "veg": m.veg, "jain": m.jain, "category": m.category,
-                  "emoji": m.emoji, "sold30d": m.sold30d, "available": m.available} for m in rows]
+                  "emoji": m.emoji, "sold30d": m.sold30d, "available": m.available, "cost": m.cost} for m in rows]
         return {"restaurant": {"slug": rest.slug, "name": rest.name, "city": rest.city,
                                "gst_rate": rest.gst_rate, "delivery_fee": rest.delivery_fee,
                                "free_delivery_above": rest.free_delivery_above}, "items": items}
+
+
+def _now_ist_hour() -> int:
+    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).hour
+
+
+async def _load_combo_stats(slug: str) -> dict:
+    """Bandit memory for this restaurant: {(ctx, boost_id): (offers, accepts)}."""
+    if db.SessionLocal is None:
+        return {}
+    async with db.SessionLocal() as s:
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none()
+        if not rest:
+            return {}
+        rows = (await s.execute(select(db.ComboStat).where(db.ComboStat.restaurant_id == rest.id))).scalars().all()
+        return {(r.ctx, r.boost_id): (r.offers, r.accepts) for r in rows}
+
+
+async def _record_combo(slug: str, items, ev: dict, now_hour: int) -> None:
+    """Persist a bandit event: offer -> +1 offers, accept -> +1 accepts (reject just leaves the offer counted)."""
+    if db.SessionLocal is None or ev.get("kind") not in ("offer", "accept"):
+        return
+    by_id = {m["id"]: m for m in items}
+    hero = by_id.get(ev.get("hero"))
+    boost_id = ev.get("boost")
+    if not hero or not boost_id:
+        return
+    ctx = agent_mod.combo_ctx(hero["category"], now_hour)
+    async with db.SessionLocal() as s:
+        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none()
+        if not rest:
+            return
+        row = (await s.execute(select(db.ComboStat).where(
+            db.ComboStat.restaurant_id == rest.id, db.ComboStat.ctx == ctx,
+            db.ComboStat.boost_id == boost_id))).scalar_one_or_none()
+        if not row:
+            row = db.ComboStat(restaurant_id=rest.id, ctx=ctx, boost_id=boost_id, offers=0, accepts=0)
+            s.add(row)
+            await s.flush()
+        if ev["kind"] == "offer":
+            row.offers += 1
+        else:  # accept
+            row.accepts += 1
+        await s.commit()
 
 
 @app.post("/api/agent/chat")
@@ -234,8 +280,17 @@ async def agent_chat(body: ChatIn):
     """One conversational turn, scoped to body.restaurant. Stateless: client echoes cart + context each turn."""
     items, cfg = await menu_for(body.restaurant)
     cart = [l.model_dump(exclude_none=True) for l in body.cart]
-    ctx = {"awaiting": body.awaiting, "pending_combo": body.pending_combo, "address": body.address}
-    out = agent_mod.respond(body.message, body.lang, items, cart, ctx)
+    ctx = {"awaiting": body.awaiting, "pending_combo": body.pending_combo,
+           "pending_boost": body.pending_boost, "pending_price": body.pending_price, "address": body.address}
+    now_hour = _now_ist_hour()
+    stats = await _load_combo_stats(body.restaurant)
+    out = agent_mod.respond(body.message, body.lang, items, cart, ctx, stats=stats, now_hour=now_hour)
+    ev = out.get("combo_event")
+    if ev:
+        try:
+            await _record_combo(body.restaurant, items, ev, now_hour)
+        except Exception:
+            pass  # learning is best-effort; never block an order on it
     bill = agent_mod.price_cart(out["cart"], items, cfg["gst_rate"], cfg["delivery_fee"], cfg["free_delivery_above"])
     placed = None
     reply = out["reply"]
@@ -249,6 +304,8 @@ async def agent_chat(body: ChatIn):
         "bill": bill,
         "awaiting": out.get("awaiting"),
         "pending_combo": out.get("pending_combo"),
+        "pending_boost": out.get("pending_boost"),
+        "pending_price": out.get("pending_price"),
         "address": out.get("address", body.address),
         "order": placed,
     }
@@ -746,6 +803,30 @@ async def menu_import_image(body: MenuImportImageIn, owner=Depends(require_owner
     n = await _apply_menu_items(owner["slug"], parsed, "replace" if body.mode == "replace" else "append")
     return {"imported": n, "mode": body.mode,
             "items": [{"name": p["name_en"], "price": p["price"], "veg": p["veg"]} for p in parsed]}
+
+
+class MenuCostsIn(BaseModel):
+    costs: dict[str, int]   # menu item id -> cost (₹). Used for true margin in the combo engine.
+
+
+@app.post("/api/menu/costs")
+async def menu_costs(body: MenuCostsIn, owner=Depends(require_owner)):
+    """Owner sets real per-item cost so the combo engine optimizes true profit margin."""
+    _need_db()
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, owner["slug"])
+        rows = (await s.execute(select(db.MenuItem).where(db.MenuItem.restaurant_id == rest.id))).scalars().all()
+        n = 0
+        for m in rows:
+            if m.id in body.costs:
+                try:
+                    m.cost = max(0, min(int(body.costs[m.id]), m.price))
+                    n += 1
+                except Exception:
+                    continue
+        await s.commit()
+    _MENU_BY_SLUG.pop(owner["slug"], None)  # refresh margins used by the agent
+    return {"updated": n}
 
 
 # ---------- voice: high-accuracy Indian-language speech-to-text (Sarvam) ----------

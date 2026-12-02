@@ -13,7 +13,7 @@ import os
 from datetime import datetime
 
 from sqlalchemy import (
-    Boolean, DateTime, Float, ForeignKey, Integer, String, Text, func,
+    Boolean, DateTime, Float, ForeignKey, Integer, String, Text, UniqueConstraint, func,
 )
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship
@@ -71,6 +71,7 @@ class MenuItem(Base):
     emoji: Mapped[str] = mapped_column(String(8), default="")
     sold30d: Mapped[int] = mapped_column(Integer, default=0)
     available: Mapped[bool] = mapped_column(Boolean, default=True)
+    cost: Mapped[int] = mapped_column(Integer, default=0)  # real cost per item; 0 => use category-default margin
 
     restaurant: Mapped["Restaurant"] = relationship(back_populates="items")
 
@@ -127,6 +128,19 @@ class AdminUser(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
 
+class ComboStat(Base):
+    """Online-learning signal for the combo bandit: per restaurant + context
+    (hero category × daypart) × offered add-on, how often it was offered vs accepted."""
+    __tablename__ = "combo_stats"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    restaurant_id: Mapped[int] = mapped_column(ForeignKey("restaurants.id"), index=True)
+    ctx: Mapped[str] = mapped_column(String(48), index=True)   # "<hero_category>|<daypart>"
+    boost_id: Mapped[str] = mapped_column(String(64))
+    offers: Mapped[int] = mapped_column(Integer, default=0)
+    accepts: Mapped[int] = mapped_column(Integer, default=0)
+    __table_args__ = (UniqueConstraint("restaurant_id", "ctx", "boost_id", name="uq_combostat"),)
+
+
 class Subscription(Base):
     """Per-restaurant billing state (Phase 5b). One row per tenant."""
     __tablename__ = "subscriptions"
@@ -161,3 +175,11 @@ async def init_models() -> None:
         raise RuntimeError("DATABASE_URL is not set")
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
+    # lightweight migration: add menu_items.cost to pre-existing tables
+    async with engine.begin() as conn:
+        if engine.dialect.name == "postgresql":
+            await conn.exec_driver_sql("ALTER TABLE menu_items ADD COLUMN IF NOT EXISTS cost INTEGER DEFAULT 0")
+        else:  # sqlite (tests)
+            res = await conn.exec_driver_sql("PRAGMA table_info(menu_items)")
+            if "cost" not in [r[1] for r in res.fetchall()]:
+                await conn.exec_driver_sql("ALTER TABLE menu_items ADD COLUMN cost INTEGER DEFAULT 0")

@@ -73,6 +73,12 @@ textarea{min-height:140px;border:1.5px solid var(--line);border-radius:10px;padd
 .wbtn{font-size:13.5px;font-weight:700;border:1.5px solid var(--line);background:#fff;border-radius:11px;padding:13px 20px;cursor:pointer;color:var(--ink);transition:.15s}
 .wbtn:hover{border-color:var(--indigo);color:var(--indigo);background:#f3f1fe}
 .chg{margin-left:auto;font-size:12px;color:var(--indigo);cursor:pointer;text-decoration:underline;font-weight:600}
+.costtbl{font-size:13px}
+.costrow{display:grid;grid-template-columns:1fr 60px 92px 74px;gap:8px;align-items:center;padding:7px 0;border-bottom:1px solid var(--line)}
+.costrow.costhead{font-size:11px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);font-weight:700;border-bottom:1.5px solid var(--line)}
+.costrow .cn{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.costin{width:100%;border:1px solid var(--line);border-radius:7px;padding:5px 7px;font-size:13px}
+.cm{font-size:12px;font-weight:600}
 </style>
 </head>
 <body>
@@ -121,6 +127,14 @@ Masala Dosa, 120, South Indian"></textarea>
     <button class="btn btn-p" id="importBtn" onclick="doImport()" style="width:auto;padding:10px 20px">Import menu</button>
     <div class="msg" id="impmsg"></div>
     <div class="res" id="impres"></div>
+  </div>
+
+  <div class="card">
+    <h2>Item costs <span style="font-weight:600;color:var(--muted);font-size:12px">· optional, sharpens combo profit</span></h2>
+    <p class="sub">Add what each dish costs you to make. The AI combo engine then pushes your most <b>profitable</b> add-ons (not just the popular ones) and learns which combos customers actually accept. Leave blank to use smart category defaults.</p>
+    <div id="costtbl" class="costtbl">Loading menu…</div>
+    <div class="msg" id="costmsg"></div>
+    <button class="btn btn-p" id="costsave" onclick="saveCosts()" style="width:auto;padding:10px 20px;margin-top:12px;display:none">Save costs</button>
   </div>
 
   <div class="card">
@@ -297,6 +311,34 @@ async function doImport(){
     res.classList.add("show");
   }catch(e){btn.disabled=false;btn.textContent="Import menu";msg.style.color="var(--chili)";msg.textContent="Something went wrong — try again.";}
 }
+
+// ---------- item costs (true margin for the combo engine) ----------
+var MENU_ITEMS=[];
+function marginTxt(price,cost){ if(!cost)return '<span style="color:var(--muted)">default</span>'; if(price-cost<0)return '<span style="color:var(--chili)">below cost</span>'; return Math.round((price-cost)/price*100)+'%'; }
+function costMargin(inp){ var id=inp.getAttribute("data-id"); var it=MENU_ITEMS.find(function(x){return x.id===id;}); if(!it)return; var c=parseInt(inp.value||"0",10)||0; var el=document.getElementById("cm-"+id); if(el)el.innerHTML=marginTxt(it.price,c); }
+async function loadCostEditor(){
+  try{
+    var d=await (await fetch(API+"/api/menu?restaurant="+encodeURIComponent(SLUG))).json();
+    MENU_ITEMS=d.items||[];
+    if(!MENU_ITEMS.length){document.getElementById("costtbl").textContent="No menu items yet — import your menu first.";return;}
+    document.getElementById("costtbl").innerHTML='<div class="costrow costhead"><span>Dish</span><span>Price</span><span>Your cost</span><span>Margin</span></div>'+
+      MENU_ITEMS.map(function(m){ return '<div class="costrow"><span class="cn" title="'+esc(m.name_en)+'">'+esc(m.name_en)+'</span><span>₹'+m.price+'</span>'+
+        '<span><input class="costin" data-id="'+esc(m.id)+'" type="number" min="0" max="'+m.price+'" value="'+(m.cost||"")+'" placeholder="—" oninput="costMargin(this)"></span>'+
+        '<span class="cm" id="cm-'+esc(m.id)+'">'+marginTxt(m.price,m.cost)+'</span></div>'; }).join("");
+    document.getElementById("costsave").style.display="inline-flex";
+  }catch(e){document.getElementById("costtbl").textContent="Couldn't load menu — the server may be waking up. Refresh in a moment.";}
+}
+async function saveCosts(){
+  var costs={}; Array.prototype.forEach.call(document.querySelectorAll(".costin"),function(i){ var v=i.value.trim(); if(v!=="") costs[i.getAttribute("data-id")]=parseInt(v,10); });
+  var btn=document.getElementById("costsave"),msg=document.getElementById("costmsg");
+  btn.disabled=true;btn.textContent="Saving…";msg.style.color="var(--muted)";msg.textContent="";
+  try{ var r=await fetch(API+"/api/menu/costs",{method:"POST",headers:H(),body:JSON.stringify({costs:costs})}); var j=await r.json();
+    btn.disabled=false;btn.textContent="Save costs";
+    if(!r.ok){msg.style.color="var(--chili)";msg.textContent=j.detail||"Save failed.";return;}
+    msg.style.color="var(--ok)";msg.textContent="✓ Saved "+j.updated+" item cost"+(j.updated===1?"":"s")+" — combos now optimize real profit.";
+  }catch(e){btn.disabled=false;btn.textContent="Save costs";msg.style.color="var(--chili)";msg.textContent="Something went wrong.";}
+}
+loadCostEditor();
 
 loadBilling();
 </script>

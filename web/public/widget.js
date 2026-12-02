@@ -24,7 +24,7 @@
     gu: ["મેનુ બતાવો", "આજના કોમ્બો?", "બસ, કન્ફર્મ કરો"]
   };
 
-  var state = { open: false, lang: "en", cart: [], ctx: { awaiting: null, pending_combo: null, address: null }, name: "", listening: false, busy: false };
+  var state = { open: false, lang: "en", cart: [], ctx: { awaiting: null, pending_combo: null, pending_boost: null, pending_price: null, address: null }, name: "", listening: false, busy: false };
 
   // ---------- shadow DOM ----------
   var host = document.createElement("div");
@@ -131,12 +131,12 @@
     var slow = setTimeout(function () { tp.querySelector(".typing") && (tp.querySelector(".typing").insertAdjacentHTML("afterend", "")); }, 4000);
     fetch(API + "/api/agent/chat", {
       method: "POST", headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ message: text, lang: state.lang, restaurant: R, cart: state.cart, awaiting: state.ctx.awaiting, pending_combo: state.ctx.pending_combo, address: state.ctx.address })
+      body: JSON.stringify({ message: text, lang: state.lang, restaurant: R, cart: state.cart, awaiting: state.ctx.awaiting, pending_combo: state.ctx.pending_combo, pending_boost: state.ctx.pending_boost, pending_price: state.ctx.pending_price, address: state.ctx.address })
     }).then(function (r) { if (!r.ok) throw new Error("http " + r.status); return r.json(); })
       .then(function (d) {
         clearTimeout(slow); tp.remove();
         state.cart = d.cart || []; state._bill = d.bill;
-        state.ctx = { awaiting: d.awaiting || null, pending_combo: d.pending_combo || null, address: d.address || state.ctx.address };
+        state.ctx = { awaiting: d.awaiting || null, pending_combo: d.pending_combo || null, pending_boost: d.pending_boost || null, pending_price: d.pending_price || null, address: d.address || state.ctx.address };
         addBot(d.reply);
         renderCartBar();
         state.busy = false;

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import re
 from typing import Any
 
@@ -78,8 +79,14 @@ def _margin_rate(cat: str) -> float:
     return MARGIN_RATE.get(cat, _DEFAULT_MARGIN)
 
 
+def _item_cost(m: dict) -> float:
+    """Real cost when the owner set one (>0), else a category-default estimate."""
+    c = m.get("cost") or 0
+    return float(c) if c > 0 else m["price"] * (1 - _margin_rate(m["category"]))
+
+
 def _margin(m: dict) -> float:
-    return m["price"] * _margin_rate(m["category"])
+    return max(m["price"] - _item_cost(m), 0.0)
 
 
 def _ist_hour() -> int:
@@ -87,7 +94,21 @@ def _ist_hour() -> int:
     return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).hour
 
 
-def build_combos(menu: list[dict], now_hour: int | None = None) -> dict:
+def _daypart(h: int) -> str:
+    if 6 <= h < 11:
+        return "morning"
+    if 11 <= h < 17:
+        return "midday"
+    if 17 <= h < 23:
+        return "evening"
+    return "late"
+
+
+def combo_ctx(hero_category: str, now_hour: int | None = None) -> str:
+    return hero_category + "|" + _daypart(_ist_hour() if now_hour is None else now_hour)
+
+
+def build_combos(menu: list[dict], now_hour: int | None = None, stats: dict | None = None) -> dict:
     """Real-time upsell engine. For each bestselling main, offer the add-on that
     scores highest on: profit margin + slow-stock pressure + time-of-day fit +
     category affinity — at a margin-safe dynamic discount (never below cost).
@@ -119,10 +140,20 @@ def build_combos(menu: list[dict], now_hour: int | None = None) -> dict:
     def slowness(m: dict) -> float:   # 0 (bestseller) .. 1 (slow stock to move)
         return 1.0 - min(m["sold30d"], max_sold) / max_sold
 
+    def learned(boost: dict, hero: dict) -> float:
+        # Thompson sampling: sample acceptance prob from Beta(1+accepts, 1+rejects).
+        # No data -> ~uniform (explores); with data -> converges to the real rate.
+        if not stats:
+            return 0.5
+        o, a = stats.get((combo_ctx(hero["category"], now_hour), boost["id"]), (0, 0))
+        return random.betavariate(1 + a, 1 + max(o - a, 0))
+
     def score(boost: dict, hero: dict) -> float:
         margin_norm = _margin(boost) / max_margin
         aff = 1.0 if boost["category"] in compl.get(hero["category"], []) else 0.3
-        return 0.45 * margin_norm + 0.25 * slowness(boost) + 0.20 * time_fit(boost) + 0.10 * aff
+        base = 0.45 * margin_norm + 0.25 * slowness(boost) + 0.20 * time_fit(boost) + 0.10 * aff
+        # learning nudges the base by ±0.15 toward what actually gets accepted here
+        return base + 0.3 * (learned(boost, hero) - 0.5)
 
     used: set[str] = set()
     combos: dict[str, dict] = {}
@@ -136,7 +167,7 @@ def build_combos(menu: list[dict], now_hour: int | None = None) -> dict:
         orig = hero["price"] + boost["price"]
         # dynamic discount: deeper on slow stock (10%..22%), capped so the combo keeps >=5% margin
         disc_rate = 0.10 + 0.12 * slowness(boost)
-        cost = hero["price"] * (1 - _margin_rate(hero["category"])) + boost["price"] * (1 - _margin_rate(boost["category"]))
+        cost = _item_cost(hero) + _item_cost(boost)
         max_disc = max(0.0, orig - cost * 1.05)
         disc_amt = min(orig * disc_rate, max_disc)
         price = int((orig - disc_amt) // 10) * 10 - 1          # end in 9
@@ -312,18 +343,23 @@ CONFIRMED = {
 }
 
 
-def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict | None = None) -> dict:
-    """Return {reply, cart, awaiting, pending_combo, done}. Pure + testable."""
+def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict | None = None,
+            stats: dict | None = None, now_hour: int | None = None) -> dict:
+    """Return {reply, cart, awaiting, pending_combo, done}. Pure + testable.
+    combo_event (when present) lets the caller record bandit feedback:
+    {"kind": "offer"|"accept"|"reject", "hero", "boost"}."""
     ctx = ctx or {}
     lang = lang if lang in REPLIES else "en"
     T = REPLIES[lang]
     by_id = {m["id"]: m for m in menu}
-    combos = build_combos(menu)
+    combos = build_combos(menu, now_hour, stats)
     parsed = _gemini_parse(text, menu) or parse(text, menu)
     intents = parsed["intents"]
     items = parsed["items"]
     awaiting = ctx.get("awaiting")
     pending = ctx.get("pending_combo")
+    pending_boost = ctx.get("pending_boost")
+    pending_price = ctx.get("pending_price")
 
     def nm(iid):
         return _name(by_id[iid], lang)
@@ -337,15 +373,17 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
     if awaiting == "address":
         return out(T["ask_confirm"], awaiting="confirm", address=text)
 
-    # pending combo yes/no
+    # pending combo yes/no — use the add-on that was actually offered (echoed by the client),
+    # so learning records the real arm even though build_combos re-samples each turn.
     if pending:
-        c = combos.get(pending)
-        if c and ("yes" in intents or "done" in intents):
-            cart = cart + [{"kind": "combo", "id": c["hero"]["id"], "boost": c["boost"]["id"],
-                            "price": c["price"], "qty": 1}]
-            return out(T["combo_yes"].format(hero=nm(c["hero"]["id"]), boost=nm(c["boost"]["id"])), cart=cart)
-        if "no" in intents:
-            return out(T["combo_no"])
+        boost_id = pending_boost or (combos.get(pending) or {}).get("boost", {}).get("id")
+        price = pending_price or (combos.get(pending) or {}).get("price")
+        if boost_id and price and ("yes" in intents or "done" in intents):
+            cart = cart + [{"kind": "combo", "id": pending, "boost": boost_id, "price": price, "qty": 1}]
+            return out(T["combo_yes"].format(hero=nm(pending), boost=nm(boost_id)), cart=cart,
+                       combo_event={"kind": "accept", "hero": pending, "boost": boost_id})
+        if "no" in intents and boost_id:
+            return out(T["combo_no"], combo_event={"kind": "reject", "hero": pending, "boost": boost_id})
 
     if awaiting == "confirm" and ("yes" in intents or "done" in intents):
         return out("confirm", done=True)
@@ -390,7 +428,9 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
             boost_in = any(x.get("boost") == c["boost"]["id"] or x["id"] == c["boost"]["id"] for x in cart)
             if not boost_in:
                 reply += T["combo_offer"].format(boost=nm(c["boost"]["id"]), price=c["price"], save=c["save"])
-                return out(reply, cart=cart, pending_combo=last_hero)
+                return out(reply, cart=cart, pending_combo=last_hero,
+                           pending_boost=c["boost"]["id"], pending_price=c["price"],
+                           combo_event={"kind": "offer", "hero": last_hero, "boost": c["boost"]["id"]})
         return out(reply + T["anything_else"], cart=cart)
 
     if "done" in intents or "yes" in intents:
