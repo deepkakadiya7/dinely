@@ -67,6 +67,12 @@ textarea{min-height:140px;border:1.5px solid var(--line);border-radius:10px;padd
 .qrwrap{display:flex;align-items:center;gap:13px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
 .qrwrap img{border:1px solid var(--line);border-radius:10px;padding:5px;background:#fff;flex:none}
 .qrcap{font-size:12px;color:var(--muted);line-height:1.5}
+.webq{text-align:center;padding:18px 10px 8px}
+.webq-t{font-size:15px;font-weight:700;margin-bottom:14px}
+.webq-btns{display:flex;gap:11px;justify-content:center;flex-wrap:wrap}
+.wbtn{font-size:13.5px;font-weight:700;border:1.5px solid var(--line);background:#fff;border-radius:11px;padding:13px 20px;cursor:pointer;color:var(--ink);transition:.15s}
+.wbtn:hover{border-color:var(--indigo);color:var(--indigo);background:#f3f1fe}
+.chg{margin-left:auto;font-size:12px;color:var(--indigo);cursor:pointer;text-decoration:underline;font-weight:600}
 </style>
 </head>
 <body>
@@ -119,29 +125,41 @@ Masala Dosa, 120, South Indian"></textarea>
 
   <div class="card">
     <h2>Get your agent live</h2>
-    <p class="sub">Start taking orders in minutes — pick whichever fits your restaurant.</p>
+    <p class="sub">One quick question and we'll show you exactly how to go live.</p>
 
-    <div class="opt">
-      <div class="opthd"><span class="num">A</span><b>You already have a website</b></div>
-      <p class="optp">Copy this one line and paste it just before the <code>&lt;/body&gt;</code> tag on your website. It works anywhere — WordPress, Wix, Shopify or plain HTML — just like adding a chat widget. Your AI agent appears as a floating button, scoped to <b>your</b> menu and orders.</p>
+    <!-- The one question -->
+    <div class="webq" id="webq">
+      <div class="webq-t">Do you already have a website?</div>
+      <div class="webq-btns">
+        <button class="wbtn" onclick="pickWeb('yes')">🌐 Yes, I have a website</button>
+        <button class="wbtn" onclick="pickWeb('no')">📱 No website yet</button>
+      </div>
+    </div>
+
+    <!-- YES: embed -->
+    <div class="opt" id="optA" style="display:none">
+      <div class="opthd"><span class="num">✓</span><b>Add the agent to your website</b><a class="chg" onclick="pickWeb('')">change</a></div>
+      <p class="optp">Copy this one line and paste it just before the <code>&lt;/body&gt;</code> tag on your website. It works anywhere — WordPress, Wix, Shopify or plain HTML — like adding a chat widget. The agent appears as a floating button, scoped to <b>your</b> menu. Orders land on your dashboard.</p>
       <div class="snip" id="snip" onclick="copySnip()" title="Click to copy">—</div>
       <div class="copied" id="snipcopied"></div>
-      <div class="opthint">Don't manage your site yourself? Just forward this one line to your web person — nothing else is needed.</div>
+      <div class="opthint">Don't manage your site yourself? Forward this one line to your web person — nothing else is needed.</div>
     </div>
 
-    <div class="opt">
-      <div class="opthd"><span class="num">B</span><b>No website? Use your free ordering page</b></div>
-      <p class="optp">Your restaurant already has a ready-made ordering page with the agent built in — no website required. Share the link on WhatsApp &amp; Instagram, or print the QR code for your tables and counter.</p>
-      <div class="lrow"><div style="min-width:0"><div class="l">Your ordering page</div><div class="v" id="storeurl" style="overflow:hidden;text-overflow:ellipsis">—</div></div>
-        <button class="mini" onclick="copyStore()">Copy link</button><a class="mini open" id="storelink" href="#" target="_blank">Open ↗</a></div>
-      <div class="copied" id="storecopied"></div>
-      <div class="qrwrap"><img id="qrimg" alt="Ordering page QR code" width="118" height="118" onerror="this.style.display='none'"><div class="qrcap">Print this QR on your tables &amp; counter — customers scan it to open your menu and order with the AI agent. <a id="qrdl" href="#" target="_blank" style="color:var(--indigo);font-weight:600">Download ↗</a></div></div>
-    </div>
-
-    <div class="opt contactopt">
-      <div class="opthd"><span class="num">C</span><b>Want a website built for you?</b></div>
-      <p class="optp">We'll design a full ordering website for your restaurant with the AI agent built in, start to finish. Get in touch and we'll take it from there:</p>
-      <a class="btn btn-p" style="width:auto;display:inline-flex;align-items:center;gap:7px;padding:9px 16px;text-decoration:none" href="mailto:deepkakadiya0000@gmail.com?subject=RestroAI%20%E2%80%94%20build%20my%20restaurant%20website&body=Hi%2C%20I'd%20like%20a%20website%20built%20for%20my%20restaurant.">✉ deepkakadiya0000@gmail.com</a>
+    <!-- NO: hosted page + QR (+ build option) -->
+    <div id="optB" style="display:none">
+      <div class="opt">
+        <div class="opthd"><span class="num">✓</span><b>Your free ordering page</b><a class="chg" onclick="pickWeb('')">change</a></div>
+        <p class="optp">No website needed — your restaurant already has a ready-made ordering page with the agent built in. Share the link on WhatsApp &amp; Instagram, or print the QR for your tables. Orders land on your dashboard.</p>
+        <div class="lrow"><div style="min-width:0"><div class="l">Your ordering page</div><div class="v" id="storeurl" style="overflow:hidden;text-overflow:ellipsis">—</div></div>
+          <button class="mini" onclick="copyStore()">Copy link</button><a class="mini open" id="storelink" href="#" target="_blank">Open ↗</a></div>
+        <div class="copied" id="storecopied"></div>
+        <div class="qrwrap"><img id="qrimg" alt="Ordering page QR code" width="118" height="118" onerror="this.style.display='none'"><div class="qrcap">Print this QR on your tables &amp; counter — customers scan it to open your menu and order with the AI agent. <a id="qrdl" href="#" target="_blank" style="color:var(--indigo);font-weight:600">Download ↗</a></div></div>
+      </div>
+      <div class="opt contactopt">
+        <div class="opthd"><span class="num">+</span><b>Prefer a full website?</b></div>
+        <p class="optp">We'll design a complete ordering website for your restaurant with the agent built in. Just reach out:</p>
+        <a class="btn btn-p" style="width:auto;display:inline-flex;align-items:center;gap:7px;padding:9px 16px;text-decoration:none" href="mailto:deepkakadiya0000@gmail.com?subject=RestroAI%20%E2%80%94%20build%20my%20restaurant%20website&body=Hi%2C%20I'd%20like%20a%20website%20built%20for%20my%20restaurant.">✉ deepkakadiya0000@gmail.com</a>
+      </div>
     </div>
 
     <div class="lrow" style="margin-top:16px"><div><div class="l">Owner dashboard</div><div class="v">Live orders, kitchen board, analytics</div></div><a class="mini open" href="/dashboard/" target="_blank">Open ↗</a></div>
@@ -171,6 +189,14 @@ document.getElementById("snip").textContent='<script src="'+ORIGIN+'/widget.js" 
 function flash(id,msg){var e=document.getElementById(id);if(!e)return;e.textContent=msg;setTimeout(function(){e.textContent="";},1600);}
 function copySnip(){try{navigator.clipboard.writeText(document.getElementById("snip").textContent);flash("snipcopied","✓ Copied — paste it before </body> on your site");}catch(e){}}
 function copyStore(){try{navigator.clipboard.writeText(store);flash("storecopied","✓ Link copied — share it anywhere");}catch(e){}}
+// one question: has website? -> show only the matching setup
+function pickWeb(v){
+  try{ if(v){localStorage.setItem("restroai_haswebsite",v);} else {localStorage.removeItem("restroai_haswebsite");} }catch(e){}
+  document.getElementById("webq").style.display = v?"none":"block";
+  document.getElementById("optA").style.display = v==="yes"?"block":"none";
+  document.getElementById("optB").style.display = v==="no"?"block":"none";
+}
+(function(){ var saved=""; try{saved=localStorage.getItem("restroai_haswebsite")||"";}catch(e){} pickWeb(saved); })();
 
 // ---------- billing ----------
 var PLANS=[],GW_LIVE=false,GW_KEY="",CUR="trial";

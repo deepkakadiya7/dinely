@@ -414,8 +414,11 @@ LIVE.forEach(function(l){state.ordState[l.id]=l.state});
 var API="https://restro-ai-api.onrender.com";
 var BACKEND_ORDERS=null;
 function minsAgo(iso){var t=new Date(iso).getTime();return isNaN(t)?0:Math.max(0,Math.round((Date.now()-t)/60000))}
+var _lastOrdersJSON="";
 async function loadBackendOrders(){
- try{var res=await fetch(API+"/api/orders?limit=50",{headers:authH()});if(res.status===401){logoutOwner();return;}if(res.ok){var j=await res.json();BACKEND_ORDERS=j.orders||[];render()}}catch(e){}
+ try{var res=await fetch(API+"/api/orders?limit=50",{headers:authH()});if(res.status===401){logoutOwner();return;}
+  if(res.ok){var j=await res.json();var s=JSON.stringify(j.orders||[]);
+   if(s!==_lastOrdersJSON){_lastOrdersJSON=s;BACKEND_ORDERS=j.orders||[];render();}}}catch(e){}
 }
 async function patchOrder(code,status){
  try{await fetch(API+"/api/orders/"+code+"/status",{method:"PATCH",headers:Object.assign({"Content-Type":"application/json"},authH()),body:JSON.stringify({status:status})})}catch(e){}
@@ -678,6 +681,9 @@ function openTranscript(id){
 function closeSide(){document.getElementById("side").classList.remove("on");document.getElementById("scrim").classList.remove("on")}
 document.addEventListener("keydown",function(e){if(e.key==="Escape")closeSide()});
 render();
+// real-time: pull live orders now and keep them fresh every 8s (re-renders only when something changed)
+loadBackendOrders();
+setInterval(loadBackendOrders,8000);
 </script>
 </body>
 </html>
