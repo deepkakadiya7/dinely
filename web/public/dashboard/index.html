@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Spice Garden — Owner Dashboard · RestroAI</title>
+<title>Owner Dashboard · RestroAI</title>
 <style>
   :root{
     --cream:#fbf6ee;--paper:#fffdf9;--panel:#ffffff;--ink:#2a1f1a;--muted:#7a6a5f;--faint:#a89686;--line:#eadfce;--line2:#f1e9db;
@@ -183,6 +183,14 @@
 <div class="tt" id="tt"></div>
 
 <script>
+// ---- owner auth gate (redirects to /login if not signed in) ----
+var TOKEN="",SLUG="",RNAME="";
+try{TOKEN=localStorage.getItem("restroai_token")||"";SLUG=localStorage.getItem("restroai_restaurant")||"";RNAME=localStorage.getItem("restroai_name")||"";}catch(e){}
+if(!TOKEN||!SLUG){location.replace("/login/");}
+function authH(){return{"Authorization":"Bearer "+TOKEN};}
+function logoutOwner(){try{localStorage.removeItem("restroai_token");localStorage.removeItem("restroai_restaurant");localStorage.removeItem("restroai_name");}catch(e){}location.replace("/login/");}
+function escH(s){return String(s==null?"":s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c];});}
+var RLABEL=RNAME||SLUG||"Your restaurant";
 //====================== seeded data ======================
 function mulberry32(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296}}
 var rnd=mulberry32(20261201);
@@ -407,10 +415,10 @@ var API="https://restro-ai-api.onrender.com";
 var BACKEND_ORDERS=null;
 function minsAgo(iso){var t=new Date(iso).getTime();return isNaN(t)?0:Math.max(0,Math.round((Date.now()-t)/60000))}
 async function loadBackendOrders(){
- try{var res=await fetch(API+"/api/orders?restaurant=spice-garden&limit=50");if(res.ok){var j=await res.json();BACKEND_ORDERS=j.orders||[];render()}}catch(e){}
+ try{var res=await fetch(API+"/api/orders?limit=50",{headers:authH()});if(res.status===401){logoutOwner();return;}if(res.ok){var j=await res.json();BACKEND_ORDERS=j.orders||[];render()}}catch(e){}
 }
 async function patchOrder(code,status){
- try{await fetch(API+"/api/orders/"+code+"/status",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify({status:status})})}catch(e){}
+ try{await fetch(API+"/api/orders/"+code+"/status",{method:"PATCH",headers:Object.assign({"Content-Type":"application/json"},authH()),body:JSON.stringify({status:status})})}catch(e){}
  loadBackendOrders();
 }
 function buildTickets(){
@@ -427,17 +435,17 @@ function buildTickets(){
 
 function icon(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'}
 function renderNav(){
- var html='<div class="brand"><div class="mark">🍲</div><div><b>Spice Garden</b><small>Surat · RestroAI</small></div></div><div class="navscroll"><div class="navlbl">Restaurant</div>';
+ var html='<div class="brand"><div class="mark">🍲</div><div><b>'+escH(RLABEL)+'</b><small>'+escH(SLUG)+' · RestroAI</small></div></div><div class="navscroll"><div class="navlbl">Restaurant</div>';
  NAV.forEach(function(n){var b=n.badge?n.badge():0;html+='<button class="navitem '+(state.view===n.id?"on":"")+'" onclick="goView(\''+n.id+'\')">'+icon(n.ic)+'<span>'+n.label+'</span>'+(b?'<span class="ct">'+b+'</span>':'')+'</button>'});
- html+='</div><div class="navfoot">Demo data · '+orders.length.toLocaleString("en-IN")+' orders · 30 days<br>Powered by RestroAI</div>';
+ html+='</div><div class="navfoot">Signed in · '+escH(RLABEL)+'<br><a href="/account/" style="color:var(--saffron-dark,#c96f0b);text-decoration:none;font-weight:600">Account &amp; billing</a> · <button onclick="logoutOwner()" style="background:none;border:none;color:inherit;cursor:pointer;text-decoration:underline;font:inherit;padding:0">Log out</button></div>';
  document.getElementById("sidebar").innerHTML=html;
 }
-var TITLES={overview:["Overview","Live snapshot of Spice Garden today"],orders:["Live Orders","Kitchen board — accept, prepare, complete"],calls:["AI Call Center","Every call Riya handled"],combos:["AI Combo Engine","Auto-pairs slow movers with bestsellers"],analytics:["Sales Analytics","Trends, items, peak hours & forecast"],menu:["Menu Manager","Items, prices & availability"],customers:["Customers","Your repeat diners"],offers:["Offers & Discounts","Codes and time-based deals"],reviews:["Reviews","Feedback with AI sentiment"],settings:["Agent & Settings","Voice, language and hours"]};
+var TITLES={overview:["Overview","Live snapshot of your restaurant today"],orders:["Live Orders","Kitchen board — accept, prepare, complete"],calls:["AI Call Center","Every call Riya handled"],combos:["AI Combo Engine","Auto-pairs slow movers with bestsellers"],analytics:["Sales Analytics","Trends, items, peak hours & forecast"],menu:["Menu Manager","Items, prices & availability"],customers:["Customers","Your repeat diners"],offers:["Offers & Discounts","Codes and time-based deals"],reviews:["Reviews","Feedback with AI sentiment"],settings:["Agent & Settings","Voice, language and hours"]};
 function renderTop(){
  var t=TITLES[state.view];var showRange=["overview","analytics","calls"].indexOf(state.view)>=0;
  document.getElementById("topbar").innerHTML='<button class="btn-ghost mobile-only" style="font-size:22px" onclick="toggleSidebar()">☰</button>'+
   '<div><h1>'+t[0]+'</h1><div class="sub">'+t[1]+'</div></div>'+
-  '<div class="live"><span class="livedot"></span>Live · Mon 1 Dec, 9:00 PM</div>'+
+  '<div class="live"><span class="livedot"></span>Live · '+new Date().toLocaleString("en-IN",{weekday:"short",day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+'</div>'+
   (showRange?'<div class="rng">'+["7d","30d","90d"].map(function(r){return '<button class="'+(state.range===r?"on":"")+'" onclick="setRange(\''+r+'\')">'+r+'</button>'}).join("")+'</div>':'');
 }
 function kpi(lbl,val,delta,dir){return '<div class="card kpi"><div class="lbl">'+lbl+'</div><div class="val tab">'+val+'</div>'+(delta?'<div class="dl '+(dir==="up"?"up":dir==="down"?"down":"muted")+'">'+(dir==="up"?"▲":dir==="down"?"▼":"")+' '+delta+'</div>':'')+'</div>'}

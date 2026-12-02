@@ -313,12 +313,11 @@ async def create_order(body: OrderIn):
 
 
 @app.get("/api/orders")
-async def list_orders(restaurant: str = "spice-garden", status: str | None = None, limit: int = Query(50, le=200)):
+async def list_orders(status: str | None = None, limit: int = Query(50, le=200), owner=Depends(require_owner)):
+    """Owner-only: lists orders for the logged-in restaurant (scoped by token, not a query param)."""
     _need_db()
     async with db.SessionLocal() as s:
-        rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == restaurant))).scalar_one_or_none()
-        if not rest:
-            raise HTTPException(404, "restaurant not found")
+        rest = await _rest_by_slug(s, owner["slug"])
         q = select(db.Order).where(db.Order.restaurant_id == rest.id)
         if status:
             q = q.where(db.Order.status == status)
@@ -334,12 +333,15 @@ async def list_orders(restaurant: str = "spice-garden", status: str | None = Non
 
 
 @app.patch("/api/orders/{code}/status")
-async def set_status(code: str, body: StatusIn):
+async def set_status(code: str, body: StatusIn, owner=Depends(require_owner)):
+    """Owner-only: can only move orders that belong to the logged-in restaurant."""
     _need_db()
     if body.status not in ("new", "preparing", "ready", "done", "rejected"):
         raise HTTPException(400, "invalid status")
     async with db.SessionLocal() as s:
-        res = await s.execute(update(db.Order).where(db.Order.code == code).values(status=body.status))
+        rest = await _rest_by_slug(s, owner["slug"])
+        res = await s.execute(update(db.Order).where(
+            db.Order.code == code, db.Order.restaurant_id == rest.id).values(status=body.status))
         await s.commit()
         if res.rowcount == 0:
             raise HTTPException(404, "order not found")
