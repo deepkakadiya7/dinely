@@ -1,0 +1,26 @@
+name: Keep backend warm
+
+# Free keep-warm: pings the Render backend so it doesn't spin down (and so
+# logins stay instant). Runs every ~10 min. Note: GitHub pauses scheduled
+# workflows after 60 days with no repo commits — push occasionally to keep it on.
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"   # every 10 minutes (GitHub may delay a few minutes under load)
+  workflow_dispatch:          # lets you run it manually too
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping /api/health
+        run: |
+          URL="https://restro-ai-api.onrender.com/api/health"
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w "%{http_code}" --max-time 90 "$URL" || echo "000")
+            echo "attempt $i -> HTTP $code"
+            [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "Backend not 200 yet (likely still waking) — will try again next run."
+          exit 0

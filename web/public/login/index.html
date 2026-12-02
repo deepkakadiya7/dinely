@@ -78,9 +78,12 @@ function doSubmit(e){
     :{email:email,password:f.password.value};
   if(cur==="signup"&&!body.restaurant_name){msg.textContent="Please enter your restaurant name.";reset(btn);return;}
   if(body.password.length<6){msg.textContent="Password must be at least 6 characters.";reset(btn);return;}
+  // first request after idle wakes the free server (~50s) — show a friendly notice so it doesn't feel broken
+  var waking=setTimeout(function(){msg.style.color="var(--saffron-dark)";msg.textContent="⏳ Starting the server… this can take up to a minute the first time. Hang on.";},3500);
   fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
     .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}}).catch(function(){return{ok:r.ok,j:{}}})})
     .then(function(res){
+      clearTimeout(waking);msg.style.color="var(--crit)";
       if(!res.ok){
         if(cur==="signup"&&res.j.detail&&/exist/i.test(res.j.detail)){
           mode("login");
@@ -96,7 +99,7 @@ function doSubmit(e){
       }
       try{localStorage.setItem("restroai_token",res.j.token);localStorage.setItem("restroai_restaurant",res.j.restaurant);localStorage.setItem("restroai_name",res.j.name||"");}catch(e){}
       showDone(res.j);
-    }).catch(function(){msg.textContent="Server is waking up — please try again in a moment.";reset(btn);});
+    }).catch(function(){clearTimeout(waking);msg.style.color="var(--crit)";msg.textContent="Server is waking up — please try again in a moment.";reset(btn);});
 }
 function reset(btn){btn.disabled=false;btn.textContent=cur==="signup"?"Create account":"Log in";}
 function showDone(j){
