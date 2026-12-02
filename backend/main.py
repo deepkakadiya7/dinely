@@ -748,6 +748,54 @@ async def menu_import_image(body: MenuImportImageIn, owner=Depends(require_owner
             "items": [{"name": p["name_en"], "price": p["price"], "veg": p["veg"]} for p in parsed]}
 
 
+# ---------- voice: high-accuracy Indian-language speech-to-text (Sarvam) ----------
+SARVAM_API_KEY = os.getenv("SARVAM_API_KEY", "")
+_LANG_MAP = {"en": "en-IN", "hi": "hi-IN", "gu": "gu-IN", "en-IN": "en-IN", "hi-IN": "hi-IN", "gu-IN": "gu-IN"}
+
+
+class VoiceIn(BaseModel):
+    audio_base64: str
+    language: str | None = None   # "gu"/"hi"/"en" (or *-IN); omit for auto-detect
+    restaurant: str = "spice-garden"
+
+
+@app.get("/api/voice/config")
+async def voice_config():
+    """Widget asks this on load: use Sarvam (high accuracy) if a key is set, else the browser engine."""
+    return {"engine": "sarvam" if SARVAM_API_KEY else "browser"}
+
+
+@app.post("/api/voice/transcribe")
+async def voice_transcribe(body: VoiceIn):
+    """Transcribe recorded mic audio with Sarvam's Indian-language ASR (Saaras).
+    Returns the text so the widget can feed it into the normal agent chat turn."""
+    if not SARVAM_API_KEY:
+        raise HTTPException(503, "high-accuracy voice not configured")
+    raw = body.audio_base64.split(",", 1)[-1]
+    try:
+        audio = base64.b64decode(raw)
+    except Exception:
+        raise HTTPException(400, "invalid audio")
+    if len(audio) < 800:
+        raise HTTPException(400, "no speech detected — hold the mic and speak")
+    data = {"model": "saaras:v4", "mode": "transcribe"}
+    lang = _LANG_MAP.get((body.language or "").strip())
+    if lang:
+        data["language_code"] = lang
+    files = {"file": ("audio.webm", audio, "audio/webm")}
+    try:
+        async with httpx.AsyncClient(timeout=30) as client:
+            r = await client.post("https://api.sarvam.ai/speech-to-text",
+                                  headers={"api-subscription-key": SARVAM_API_KEY}, data=data, files=files)
+    except Exception:
+        raise HTTPException(502, "voice service unreachable")
+    if r.status_code >= 300:
+        raise HTTPException(502, "could not transcribe audio")
+    j = r.json()
+    return {"transcript": (j.get("transcript") or "").strip(),
+            "language": j.get("language_code") or j.get("language") or lang}
+
+
 @app.post("/api/voice/exotel")
 async def exotel_webhook(payload: dict):
     """Placeholder for the telephony webhook (Exotel/Twilio).

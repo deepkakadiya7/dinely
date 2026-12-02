@@ -148,14 +148,53 @@
   }
 
   // ---------- voice ----------
+  // VOICE_ENGINE is set from /api/voice/config: "sarvam" = high-accuracy Indian ASR
+  // (record mic -> backend -> Sarvam), else "browser" = built-in Web Speech API.
+  var VOICE_ENGINE = "browser";
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition, rec = null;
+  var mediaRec = null, chunks = [];
+  function nohear() { return state.lang === "hi" ? "माफ़ कीजिए, सुनाई नहीं दिया — फिर से बोलें।" : state.lang === "gu" ? "માફ કરશો, સંભળાયું નહીં — ફરી બોલો." : "Sorry, I didn't catch that — please try again."; }
+  function micOff() { state.listening = false; $("mic").className = "ib mic"; }
   function toggleMic() {
+    if (state.listening) { stopMic(); return; }
+    if (VOICE_ENGINE === "sarvam" && navigator.mediaDevices && window.MediaRecorder) { startRecord(); return; }
+    browserMic();
+  }
+  function stopMic() {
+    if (mediaRec && mediaRec.state !== "inactive") { try { mediaRec.stop(); } catch (e) {} return; }
+    if (rec) { try { rec.stop(); } catch (e) {} }
+    micOff();
+  }
+  function startRecord() {
+    navigator.mediaDevices.getUserMedia({ audio: true }).then(function (stream) {
+      chunks = []; mediaRec = new MediaRecorder(stream);
+      mediaRec.ondataavailable = function (e) { if (e.data && e.data.size) chunks.push(e.data); };
+      mediaRec.onstop = function () {
+        stream.getTracks().forEach(function (t) { t.stop(); });
+        micOff();
+        var blob = new Blob(chunks, { type: "audio/webm" });
+        if (blob.size < 1200) { addMsg("bot", nohear()); return; }
+        var fr = new FileReader();
+        fr.onload = function () { sendVoice(fr.result); };
+        fr.readAsDataURL(blob);
+      };
+      mediaRec.start(); state.listening = true; $("mic").className = "ib mic live";
+    }).catch(function () { browserMic(); });  // mic blocked -> fall back to browser engine
+  }
+  function sendVoice(dataUrl) {
+    var tp = typing();
+    fetch(API + "/api/voice/transcribe", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ audio_base64: dataUrl, language: state.lang, restaurant: R })
+    }).then(function (r) { if (!r.ok) throw new Error("x"); return r.json(); })
+      .then(function (d) { tp.remove(); if (d && d.transcript) { handle(d.transcript); } else { addMsg("bot", nohear()); } })
+      .catch(function () { tp.remove(); addMsg("bot", nohear()); });
+  }
+  function browserMic() {
     if (!SR) { addMsg("bot", "Voice isn't supported in this browser — please type, or try Chrome."); return; }
-    if (state.listening) { try { rec.stop(); } catch (e) {} state.listening = false; $("mic").className = "ib mic"; return; }
     rec = new SR(); rec.lang = SRLANG[state.lang]; rec.interimResults = false; rec.maxAlternatives = 1;
     rec.onresult = function (e) { handle(e.results[0][0].transcript); };
-    rec.onend = function () { state.listening = false; $("mic").className = "ib mic"; };
-    rec.onerror = function () { state.listening = false; $("mic").className = "ib mic"; };
+    rec.onend = micOff; rec.onerror = micOff;
     try { rec.start(); state.listening = true; $("mic").className = "ib mic live"; } catch (e) {}
   }
 
@@ -172,6 +211,11 @@
   $("send").onclick = function () { handle($("inp").value); };
   $("mic").onclick = toggleMic;
   $("inp").addEventListener("keydown", function (e) { if (e.key === "Enter") handle($("inp").value); });
+
+  // pick the voice engine (Sarvam high-accuracy if the backend has a key)
+  fetch(API + "/api/voice/config").then(function (r) { return r.json(); }).then(function (d) {
+    if (d && d.engine) VOICE_ENGINE = d.engine;
+  }).catch(function () {});
 
   // fetch restaurant name for branding
   fetch(API + "/api/menu?restaurant=" + encodeURIComponent(R)).then(function (r) { return r.json(); }).then(function (d) {
