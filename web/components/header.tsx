@@ -11,16 +11,16 @@ export function Header() {
   return (
     <header className="sticky top-0 z-30 border-b border-line/80 bg-cream/90 backdrop-blur">
       <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
-        <Link href="/" className="flex items-baseline gap-2">
+        <Link href="/demo" className="flex items-baseline gap-2">
           <span className="font-display text-xl font-bold tracking-tight">{RESTAURANT.name}</span>
           <span className="hidden text-xs text-muted sm:inline">{RESTAURANT.city}</span>
         </Link>
 
         <nav className="ml-6 hidden items-center gap-6 text-sm text-muted md:flex">
-          <a href="/#combos" className="hover:text-ink">{t("navCombos", lang)}</a>
-          <a href="/#menu" className="hover:text-ink">{t("navMenu", lang)}</a>
-          <a href="/#agent" className="hover:text-ink">{t("navAgent", lang)}</a>
-          <a href="/#reserve" className="hover:text-ink">{t("navReserve", lang)}</a>
+          <a href="/demo#combos" className="hover:text-ink">{t("navCombos", lang)}</a>
+          <a href="/demo#menu" className="hover:text-ink">{t("navMenu", lang)}</a>
+          <a href="/demo#agent" className="hover:text-ink">{t("navAgent", lang)}</a>
+          <a href="/demo#reserve" className="hover:text-ink">{t("navReserve", lang)}</a>
         </nav>
 
         <div className="ml-auto flex items-center gap-3">

@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Providers } from "@/components/providers";
-import { Header } from "@/components/header";
-import { CartDrawer } from "@/components/cart-drawer";
-import { RESTAURANT } from "@/lib/restaurant";
+import { ShopHeader, ShopFooter, ShopCart } from "@/components/shop-chrome";
 
 export const metadata: Metadata = {
-  title: `${RESTAURANT.name}, ${RESTAURANT.city} · Order online or by AI call`,
-  description: "Demo restaurant powered by RestroAI — multilingual AI ordering agent, smart combos and live dashboard.",
+  title: "RestroAI — AI ordering agent for restaurants",
+  description:
+    "RestroAI gives restaurants a multilingual AI agent (Gujarati, Hindi & English) that takes orders by voice or chat, upsells smart combos, and feeds a live owner dashboard.",
 };
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
@@ -15,13 +14,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="en">
       <body className="min-h-screen antialiased">
         <Providers>
-          <Header />
+          <ShopHeader />
           <main>{children}</main>
-          <footer className="border-t border-line py-8 text-center text-xs text-muted">
-            {RESTAURANT.name}, {RESTAURANT.city} · Demo restaurant ·{" "}
-            <span className="font-semibold text-ink">Powered by RestroAI</span>
-          </footer>
-          <CartDrawer />
+          <ShopFooter />
+          <ShopCart />
         </Providers>
       </body>
     </html>

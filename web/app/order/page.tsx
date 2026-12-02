@@ -24,7 +24,7 @@ function OrderView() {
       <div className="mx-auto max-w-md px-4 py-24 text-center">
         <h1 className="font-display text-2xl font-bold">Order not found</h1>
         <p className="mt-2 text-muted">Orders are stored in this browser in demo mode.</p>
-        <Link href="/" className="mt-6 inline-block font-semibold text-saffron-dark underline">Back to menu</Link>
+        <Link href="/demo" className="mt-6 inline-block font-semibold text-saffron-dark underline">Back to menu</Link>
       </div>
     );
   }
@@ -84,7 +84,7 @@ function OrderView() {
       </div>
 
       <p className="mt-4 text-xs text-muted">Demo mode: status updates are simulated. In the live version, the kitchen updates them from the dashboard.</p>
-      <Link href="/" className="mt-6 inline-block font-semibold text-saffron-dark underline">Order more</Link>
+      <Link href="/demo" className="mt-6 inline-block font-semibold text-saffron-dark underline">Order more</Link>
     </div>
   );
 }
