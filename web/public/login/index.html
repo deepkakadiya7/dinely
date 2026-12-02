@@ -43,7 +43,7 @@
     <div class="top"><span class="m">⚡</span><h1>RestroAI for restaurants</h1><p>Your AI ordering agent — live in minutes.</p></div>
     <div id="formWrap">
       <div class="toggle"><button id="tSignup" class="on" onclick="mode('signup')">Sign up</button><button id="tLogin" onclick="mode('login')">Log in</button></div>
-      <form id="form" onsubmit="submit(event)">
+      <form id="form" onsubmit="doSubmit(event)">
         <label class="fld" id="fName">Restaurant name<input class="inp" name="rname" placeholder="e.g. Volcano Pizzeria"></label>
         <label class="fld" id="fCity">City<input class="inp" name="city" placeholder="Surat" value="Surat"></label>
         <label class="fld">Email<input class="inp" name="email" type="email" required placeholder="you@restaurant.com"></label>
@@ -53,7 +53,7 @@
       </form>
     </div>
     <div class="done hide" id="done"></div>
-    <div class="foot">By continuing you agree to RestroAI's terms. Demo — no real billing yet.</div>
+    <div class="foot">By continuing you agree to RestroAI's terms.</div>
   </div>
 
 <script>
@@ -66,20 +66,34 @@ function mode(m){cur=m;
   document.getElementById("fName").className="fld"+(m==="login"?" hide":"");
   document.getElementById("fCity").className="fld"+(m==="login"?" hide":"");
   document.getElementById("go").textContent=m==="signup"?"Create account":"Log in";
-  document.getElementById("msg").textContent="";
+  var mg=document.getElementById("msg");mg.style.color="var(--crit)";mg.textContent="";
 }
-function submit(e){
+function doSubmit(e){
   e.preventDefault();var f=e.target;var btn=document.getElementById("go");var msg=document.getElementById("msg");
-  msg.textContent="";btn.disabled=true;btn.textContent=cur==="signup"?"Creating…":"Logging in…";
+  msg.style.color="var(--crit)";msg.textContent="";btn.disabled=true;btn.textContent=cur==="signup"?"Creating…":"Logging in…";
   var url=API+(cur==="signup"?"/api/auth/signup":"/api/auth/login");
+  var email=f.email.value.trim().toLowerCase();
   var body=cur==="signup"
-    ?{restaurant_name:f.rname.value.trim(),city:f.city.value.trim(),email:f.email.value.trim(),password:f.password.value}
-    :{email:f.email.value.trim(),password:f.password.value};
+    ?{restaurant_name:f.rname.value.trim(),city:f.city.value.trim(),email:email,password:f.password.value}
+    :{email:email,password:f.password.value};
   if(cur==="signup"&&!body.restaurant_name){msg.textContent="Please enter your restaurant name.";reset(btn);return;}
+  if(body.password.length<6){msg.textContent="Password must be at least 6 characters.";reset(btn);return;}
   fetch(url,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)})
-    .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}})})
+    .then(function(r){return r.json().then(function(j){return{ok:r.ok,j:j}}).catch(function(){return{ok:r.ok,j:{}}})})
     .then(function(res){
-      if(!res.ok){msg.textContent=res.j.detail||"Something went wrong.";reset(btn);return;}
+      if(!res.ok){
+        if(cur==="signup"&&res.j.detail&&/exist/i.test(res.j.detail)){
+          mode("login");
+          var ei=document.querySelector('input[name=email]');if(ei)ei.value=email;
+          msg.style.color="var(--saffron-dark)";
+          msg.textContent="You already have an account with this email — log in below.";
+        }else if(cur==="login"){
+          msg.textContent=res.j.detail||"Wrong email or password.";
+        }else{
+          msg.textContent=res.j.detail||"Something went wrong.";
+        }
+        reset(btn);return;
+      }
       try{localStorage.setItem("restroai_token",res.j.token);localStorage.setItem("restroai_restaurant",res.j.restaurant);localStorage.setItem("restroai_name",res.j.name||"");}catch(e){}
       showDone(res.j);
     }).catch(function(){msg.textContent="Server is waking up — please try again in a moment.";reset(btn);});
