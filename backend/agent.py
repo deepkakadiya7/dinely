@@ -67,29 +67,82 @@ def _median(nums: list[int]) -> float:
     return s[n // 2] if n % 2 else (s[n // 2 - 1] + s[n // 2]) / 2
 
 
-def build_combos(menu: list[dict]) -> dict:
-    """Pair each bestselling main with a slow-moving drink/dessert at 15% off."""
+# ---- Real-time upsell engine (margin-driven) ----
+# Quick-start gross-margin % by category. Swap for real per-item cost later.
+MARGIN_RATE = {"Beverages": 0.70, "Desserts": 0.65, "Starters": 0.60,
+               "Chinese": 0.58, "Punjabi": 0.55, "Gujarati": 0.55}
+_DEFAULT_MARGIN = 0.55
+
+
+def _margin_rate(cat: str) -> float:
+    return MARGIN_RATE.get(cat, _DEFAULT_MARGIN)
+
+
+def _margin(m: dict) -> float:
+    return m["price"] * _margin_rate(m["category"])
+
+
+def _ist_hour() -> int:
+    from datetime import datetime, timedelta, timezone
+    return (datetime.now(timezone.utc) + timedelta(hours=5, minutes=30)).hour
+
+
+def build_combos(menu: list[dict], now_hour: int | None = None) -> dict:
+    """Real-time upsell engine. For each bestselling main, offer the add-on that
+    scores highest on: profit margin + slow-stock pressure + time-of-day fit +
+    category affinity — at a margin-safe dynamic discount (never below cost).
+
+    This replaces the old volume-only pairing: a popular-but-thin-margin item is
+    no longer pushed, a high-margin one is, and the discount is deeper on slow
+    stock (to move it) and lighter on fast movers.
+    """
+    if now_hour is None:
+        now_hour = _ist_hour()
     by_id = {m["id"]: m for m in menu}
-    med = _median([m["sold30d"] for m in menu])
+    sold = [m["sold30d"] for m in menu] or [0]
+    med = _median(sold)
+    max_sold = max(sold) or 1
+    max_margin = max((_margin(m) for m in menu), default=1.0) or 1.0
     mains = [m for m in menu if m["category"] in ("Starters", "Gujarati", "Punjabi", "Chinese")]
-    lows = sorted(
-        [m for m in menu if m["sold30d"] < med and m["category"] in ("Beverages", "Desserts")],
-        key=lambda m: m["sold30d"],
-    )
+    addons = [m for m in menu if m["category"] in ("Beverages", "Desserts")]
     compl = {"Starters": ["Beverages", "Desserts"], "Gujarati": ["Desserts"],
              "Punjabi": ["Beverages"], "Chinese": ["Beverages", "Desserts"]}
+
+    def time_fit(m: dict) -> float:
+        cat = m["category"]
+        if 6 <= now_hour < 11:        # morning → drinks (chai/coffee)
+            return 1.0 if cat == "Beverages" else 0.4
+        if 17 <= now_hour < 23:       # dinner/evening → desserts + cold drinks
+            return 1.0 if cat in ("Desserts", "Beverages") else 0.5
+        return 0.6
+
+    def slowness(m: dict) -> float:   # 0 (bestseller) .. 1 (slow stock to move)
+        return 1.0 - min(m["sold30d"], max_sold) / max_sold
+
+    def score(boost: dict, hero: dict) -> float:
+        margin_norm = _margin(boost) / max_margin
+        aff = 1.0 if boost["category"] in compl.get(hero["category"], []) else 0.3
+        return 0.45 * margin_norm + 0.25 * slowness(boost) + 0.20 * time_fit(boost) + 0.10 * aff
+
     used: set[str] = set()
     combos: dict[str, dict] = {}
     for hero in sorted([m for m in mains if m["sold30d"] > med], key=lambda m: -m["sold30d"]):
         cats = compl.get(hero["category"], [])
-        boost = next((l for l in lows if l["category"] in cats and l["id"] not in used), None)
-        if not boost:
+        cands = [b for b in addons if b["category"] in cats and b["id"] not in used and b["id"] != hero["id"]]
+        if not cands:
             continue
+        boost = max(cands, key=lambda b: score(b, hero))
         used.add(boost["id"])
         orig = hero["price"] + boost["price"]
-        price = (int((orig * 0.85 + 1) // 10) * 10) - 1
+        # dynamic discount: deeper on slow stock (10%..22%), capped so the combo keeps >=5% margin
+        disc_rate = 0.10 + 0.12 * slowness(boost)
+        cost = hero["price"] * (1 - _margin_rate(hero["category"])) + boost["price"] * (1 - _margin_rate(boost["category"]))
+        max_disc = max(0.0, orig - cost * 1.05)
+        disc_amt = min(orig * disc_rate, max_disc)
+        price = int((orig - disc_amt) // 10) * 10 - 1          # end in 9
+        price = max(price, int(cost) + 1, 1)
         combos[hero["id"]] = {"hero": hero, "boost": boost, "orig": orig,
-                              "price": max(price, 1), "save": orig - max(price, 1), "by_id": by_id}
+                              "price": price, "save": orig - price, "by_id": by_id}
     return combos
 
 
