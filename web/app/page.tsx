@@ -15,7 +15,7 @@ const FEATURES = [
   { icon: Languages, title: "Gujarati, Hindi & English", body: "Customers order the way they speak — mixed languages included. The agent understands “બે paneer tikka ane ek cold drink” and gets it right." },
   { icon: Sparkles, title: "Smart combo upsells", body: "The combo engine auto-pairs your slow movers with bestsellers at the right moment, lifting every order value without a pushy script." },
   { icon: LayoutDashboard, title: "Live owner dashboard", body: "Orders from the website, phone and AI land on one kitchen board in real time. Track revenue, top items, peak hours and AI call outcomes." },
-  { icon: Globe, title: "Your site or a hosted page", body: "Have a website? Paste one line to embed the agent. No website? Get a ready-made ordering page — your menu, live in minutes." },
+  { icon: Globe, title: "Your site or a hosted page", body: "Have a website? Paste one line to embed the agent. No website? Get a ready-made ordering page in minutes — or we'll build you a full ordering website." },
   { icon: Upload, title: "Menu in 60 seconds", body: "Import your dishes by pasting a list, uploading a CSV, or snapping a photo of your printed menu — our AI reads it for you." },
 ];
 
@@ -218,8 +218,9 @@ export default function Landing() {
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-br from-saffron to-chili text-sm">⚡</span>
             <span className="font-display font-bold text-ink">RestroAI</span> · Surat, Gujarat
           </span>
-          <div className="flex items-center gap-5">
+          <div className="flex flex-wrap items-center gap-5">
             <a href="/demo" className="hover:text-ink">Live demo</a>
+            <a href="mailto:deepkakadiya0000@gmail.com?subject=RestroAI%20%E2%80%94%20build%20my%20restaurant%20website" className="hover:text-ink">Build my website</a>
             <a href="/login" className="hover:text-ink">Sign in</a>
             <a href="/login" className="font-semibold text-saffron-dark hover:underline">Start free</a>
           </div>

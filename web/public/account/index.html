@@ -54,6 +54,19 @@ textarea{min-height:140px;border:1.5px solid var(--line);border-radius:10px;padd
 .lrow .v{font-size:12.5px;color:#433c57;margin-top:1px}
 .lrow a{font-size:12.5px;font-weight:700;color:var(--indigo);text-decoration:none;white-space:nowrap}
 .snip{font-family:ui-monospace,Menlo,monospace;font-size:11px;background:#1c1726;color:#e8e4f5;border-radius:8px;padding:10px;margin-top:8px;word-break:break-all;cursor:pointer}
+.opt{border:1px solid var(--line);border-radius:13px;padding:15px;margin-top:13px;background:#fff}
+.opt.contactopt{background:linear-gradient(135deg,#f3f1fe,#fff)}
+.opthd{display:flex;align-items:center;gap:9px;font-size:14px}
+.opthd .num{flex:none;width:24px;height:24px;border-radius:7px;background:var(--indigo);color:#fff;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:800}
+.optp{font-size:12.5px;color:#433c57;line-height:1.5;margin:9px 0 0}
+.optp code{background:#ece7f5;border-radius:4px;padding:1px 5px;font-size:11.5px}
+.opthint{font-size:11.5px;color:var(--muted);margin-top:7px}
+.copied{color:var(--ok);font-size:11.5px;margin-top:6px;min-height:14px}
+.mini{font-size:12px;font-weight:700;border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 11px;cursor:pointer;color:var(--ink);text-decoration:none;white-space:nowrap}
+.mini.open{border-color:var(--indigo);color:var(--indigo)}
+.qrwrap{display:flex;align-items:center;gap:13px;margin-top:12px;padding-top:12px;border-top:1px dashed var(--line)}
+.qrwrap img{border:1px solid var(--line);border-radius:10px;padding:5px;background:#fff;flex:none}
+.qrcap{font-size:12px;color:var(--muted);line-height:1.5}
 </style>
 </head>
 <body>
@@ -105,13 +118,33 @@ Masala Dosa, 120, South Indian"></textarea>
   </div>
 
   <div class="card">
-    <h2>Your links</h2>
-    <p class="sub">Everything your restaurant needs to take orders.</p>
-    <div class="links">
-      <div class="lrow"><div><div class="l">Owner dashboard</div><div class="v">Live orders, kitchen board, analytics</div></div><a href="/dashboard/" target="_blank">Open ↗</a></div>
-      <div class="lrow"><div><div class="l">Ordering page (no website needed)</div><div class="v" id="storepath">—</div></div><a id="storelink" href="#" target="_blank">Open ↗</a></div>
-      <div class="lrow"><div style="width:100%"><div class="l">Embed the agent on your website</div><div class="snip" id="snip" onclick="copySnip()">—</div></div></div>
+    <h2>Get your agent live</h2>
+    <p class="sub">Start taking orders in minutes — pick whichever fits your restaurant.</p>
+
+    <div class="opt">
+      <div class="opthd"><span class="num">A</span><b>You already have a website</b></div>
+      <p class="optp">Copy this one line and paste it just before the <code>&lt;/body&gt;</code> tag on your website. It works anywhere — WordPress, Wix, Shopify or plain HTML — just like adding a chat widget. Your AI agent appears as a floating button, scoped to <b>your</b> menu and orders.</p>
+      <div class="snip" id="snip" onclick="copySnip()" title="Click to copy">—</div>
+      <div class="copied" id="snipcopied"></div>
+      <div class="opthint">Don't manage your site yourself? Just forward this one line to your web person — nothing else is needed.</div>
     </div>
+
+    <div class="opt">
+      <div class="opthd"><span class="num">B</span><b>No website? Use your free ordering page</b></div>
+      <p class="optp">Your restaurant already has a ready-made ordering page with the agent built in — no website required. Share the link on WhatsApp &amp; Instagram, or print the QR code for your tables and counter.</p>
+      <div class="lrow"><div style="min-width:0"><div class="l">Your ordering page</div><div class="v" id="storeurl" style="overflow:hidden;text-overflow:ellipsis">—</div></div>
+        <button class="mini" onclick="copyStore()">Copy link</button><a class="mini open" id="storelink" href="#" target="_blank">Open ↗</a></div>
+      <div class="copied" id="storecopied"></div>
+      <div class="qrwrap"><img id="qrimg" alt="Ordering page QR code" width="118" height="118" onerror="this.style.display='none'"><div class="qrcap">Print this QR on your tables &amp; counter — customers scan it to open your menu and order with the AI agent. <a id="qrdl" href="#" target="_blank" style="color:var(--indigo);font-weight:600">Download ↗</a></div></div>
+    </div>
+
+    <div class="opt contactopt">
+      <div class="opthd"><span class="num">C</span><b>Want a website built for you?</b></div>
+      <p class="optp">We'll design a full ordering website for your restaurant with the AI agent built in, start to finish. Get in touch and we'll take it from there:</p>
+      <a class="btn btn-p" style="width:auto;display:inline-flex;align-items:center;gap:7px;padding:9px 16px;text-decoration:none" href="mailto:deepkakadiya0000@gmail.com?subject=RestroAI%20%E2%80%94%20build%20my%20restaurant%20website&body=Hi%2C%20I'd%20like%20a%20website%20built%20for%20my%20restaurant.">✉ deepkakadiya0000@gmail.com</a>
+    </div>
+
+    <div class="lrow" style="margin-top:16px"><div><div class="l">Owner dashboard</div><div class="v">Live orders, kitchen board, analytics</div></div><a class="mini open" href="/dashboard/" target="_blank">Open ↗</a></div>
   </div>
 </div>
 
@@ -129,10 +162,15 @@ function logout(){try{localStorage.removeItem("restroai_token");localStorage.rem
 document.getElementById("rname").textContent=NAME||SLUG;
 document.getElementById("rslug").textContent="restroai.app/"+SLUG;
 var store=ORIGIN+"/store/?r="+SLUG;
-document.getElementById("storepath").textContent="/store/?r="+SLUG;
+document.getElementById("storeurl").textContent=store;
 document.getElementById("storelink").href=store;
+var qrBig="https://api.qrserver.com/v1/create-qr-code/?size=600x600&margin=12&data="+encodeURIComponent(store);
+document.getElementById("qrimg").src="https://api.qrserver.com/v1/create-qr-code/?size=236x236&margin=8&data="+encodeURIComponent(store);
+document.getElementById("qrdl").href=qrBig;
 document.getElementById("snip").textContent='<script src="'+ORIGIN+'/widget.js" data-r="'+SLUG+'"><\/script>';
-function copySnip(){try{navigator.clipboard.writeText(document.getElementById("snip").textContent);var s=document.getElementById("snip");var o=s.textContent;s.textContent="✓ Copied!";setTimeout(function(){s.textContent=o;},1200);}catch(e){}}
+function flash(id,msg){var e=document.getElementById(id);if(!e)return;e.textContent=msg;setTimeout(function(){e.textContent="";},1600);}
+function copySnip(){try{navigator.clipboard.writeText(document.getElementById("snip").textContent);flash("snipcopied","✓ Copied — paste it before </body> on your site");}catch(e){}}
+function copyStore(){try{navigator.clipboard.writeText(store);flash("storecopied","✓ Link copied — share it anywhere");}catch(e){}}
 
 // ---------- billing ----------
 var PLANS=[],GW_LIVE=false,GW_KEY="",CUR="trial";
