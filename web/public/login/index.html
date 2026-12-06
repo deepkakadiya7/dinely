@@ -35,6 +35,17 @@
   .snip .lbl{font-size:12px;color:var(--muted);font-weight:600;margin-bottom:5px}
   .snipbox{background:var(--ink);color:#f3ece2;border-radius:10px;padding:12px;font-family:ui-monospace,Menlo,monospace;font-size:11.5px;word-break:break-all;position:relative}
   .copy{position:absolute;top:8px;right:8px;background:rgba(255,255,255,.12);border:none;color:#fff;border-radius:7px;padding:4px 9px;font-size:11px;cursor:pointer}
+  .wq{margin-top:16px}
+  .wqt{font-size:15px;font-weight:800;margin-bottom:12px}
+  .wqb{display:flex;flex-direction:column;gap:10px}
+  .wbtn{width:100%;height:52px;border:1.5px solid var(--line);background:#fff;border-radius:12px;font-size:14.5px;font-weight:700;color:var(--ink);cursor:pointer;text-align:left;padding:0 16px}
+  .wbtn:hover{border-color:var(--saffron);background:var(--cream)}
+  .pathhd{font-size:14.5px;font-weight:800;margin-top:16px;display:flex;align-items:center;gap:8px}
+  .chg{margin-left:auto;font-size:12px;font-weight:700;color:var(--saffron-dark);cursor:pointer;text-decoration:underline}
+  .pdesc{color:var(--muted);font-size:12.5px;margin:6px 0 10px;line-height:1.6}
+  .pdesc code{background:var(--cream);border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:11.5px}
+  .btn2{display:block;text-align:center;height:46px;line-height:46px;border-radius:11px;background:var(--saffron);color:#fff;font-weight:700;font-size:14.5px;text-decoration:none;margin-top:16px}
+  .btn2:hover{background:var(--saffron-dark)}
   .foot{text-align:center;font-size:11px;color:var(--muted);padding:0 24px 18px}
 </style>
 </head>
@@ -102,19 +113,40 @@ function doSubmit(e){
     }).catch(function(){clearTimeout(waking);msg.style.color="var(--crit)";msg.textContent="Server is waking up — please try again in a moment.";reset(btn);});
 }
 function reset(btn){btn.disabled=false;btn.textContent=cur==="signup"?"Create account":"Log in";}
+var WJ=null;
 function showDone(j){
   document.getElementById("formWrap").className="hide";
-  var snippet='<script src="'+ORIGIN+'/widget.js" data-r="'+j.restaurant+'"><\/script>';
-  var store=ORIGIN+"/store/?r="+j.restaurant;
+  WJ=j;
   document.getElementById("done").className="done";
-  document.getElementById("done").innerHTML=
-    '<h2>✓ Welcome, '+esc(j.name)+'!</h2><p>Your restaurant is live. Here\'s everything you need:</p>'+
-    '<div class="row"><div><div class="lbl">Account &amp; billing</div><div class="val">Pick a plan, import your menu</div></div><a href="/account/">Open ↗</a></div>'+
-    '<div class="row"><div><div class="lbl">Owner dashboard</div><div class="val">Live orders, menu, analytics</div></div><a href="/dashboard/" target="_blank">Open ↗</a></div>'+
-    '<div class="row"><div><div class="lbl">Your ordering page (no website needed)</div><div class="val">'+store.replace(ORIGIN,"")+'</div></div><a href="'+store+'" target="_blank">Open ↗</a></div>'+
-    '<div class="snip"><div class="lbl">Add the AI agent to your own website — paste this one line:</div>'+
-    '<div class="snipbox"><button class="copy" onclick="copySnip()">Copy</button><span id="snip">'+esc(snippet)+'</span></div></div>';
-  window.__snip=snippet;
+  renderWelcome("");
+}
+function renderWelcome(path){
+  var j=WJ;
+  var store=ORIGIN+"/store/?r="+j.restaurant;
+  var snippet='<script src="'+ORIGIN+'/widget.js" data-r="'+j.restaurant+'"><\/script>';
+  var qr="https://api.qrserver.com/v1/create-qr-code/?size=280x280&margin=8&data="+encodeURIComponent(store);
+  try{ if(path) localStorage.setItem("restroai_haswebsite",path); }catch(e){}
+  var h='<h2>✓ Welcome, '+esc(j.name)+'!</h2>';
+  if(!path){
+    h+='<p>Your restaurant is live. One quick question:</p>'+
+       '<div class="wq"><div class="wqt">Do you already have a website?</div>'+
+       '<div class="wqb"><button class="wbtn" onclick="renderWelcome(\'yes\')">🌐 Yes, I have a website</button>'+
+       '<button class="wbtn" onclick="renderWelcome(\'no\')">📱 No website yet</button></div></div>';
+  }else if(path==="yes"){
+    h+='<p>Add the AI agent to your existing website.</p>'+
+       '<div class="pathhd">Paste this one line on your site<a class="chg" onclick="renderWelcome(\'\')">change</a></div>'+
+       '<p class="pdesc">Put it just before the <code>&lt;/body&gt;</code> tag — works on WordPress, Wix, Shopify or plain HTML. The agent shows as a floating button on <b>your</b> menu, and every order lands on your dashboard. Not your site to edit? Forward this line to your web person.</p>'+
+       '<div class="snipbox"><button class="copy" onclick="copySnip()">Copy</button><span id="snip">'+esc(snippet)+'</span></div>';
+    window.__snip=snippet;
+  }else{
+    h+='<p>No website needed — here\'s your ready-made ordering page.</p>'+
+       '<div class="pathhd">Your free ordering page<a class="chg" onclick="renderWelcome(\'\')">change</a></div>'+
+       '<p class="pdesc">It has the AI agent built in. Share the link on WhatsApp &amp; Instagram, or print the QR for your tables — customers scan, see your menu and order. Every order lands on your dashboard.</p>'+
+       '<div class="row"><div style="min-width:0"><div class="lbl">Ordering page</div><div class="val">'+store.replace(ORIGIN,"")+'</div></div><a href="'+store+'" target="_blank">Open ↗</a></div>'+
+       '<div style="text-align:center;margin-top:14px"><img width="150" height="150" src="'+qr+'" alt="Ordering page QR"><div class="lbl" style="margin-top:5px">Scan to open your menu</div></div>';
+  }
+  if(path){ h+='<a class="btn2" href="/dashboard/">Go to your dashboard →</a>'; }
+  document.getElementById("done").innerHTML=h;
 }
 function copySnip(){navigator.clipboard&&navigator.clipboard.writeText(window.__snip);var b=event.target;b.textContent="Copied!";setTimeout(function(){b.textContent="Copy"},1500);}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return{"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]})}
