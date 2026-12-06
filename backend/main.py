@@ -818,6 +818,7 @@ async def _rest_by_slug(s, slug: str):
 
 # ---- trial + entitlement (the revenue gate) ----
 TRIAL_DAYS = 14
+DEMO_SLUGS = {"spice-garden"}  # public showcase tenants — never gated
 
 
 def _aware(dt):
@@ -826,6 +827,9 @@ def _aware(dt):
 
 def _entitlement(rest, sub):
     """Returns ordering entitlement: trialing (within 14 days), active (paid), or expired."""
+    if rest.slug in DEMO_SLUGS:
+        return {"state": "active", "plan": "demo", "ordering": True,
+                "trial_end": None, "period_end": None, "days_left": None}
     now = datetime.now(timezone.utc)
     trial_end = _aware(rest.created_at or now) + timedelta(days=TRIAL_DAYS)
     pe = _aware(sub.period_end) if sub else None
