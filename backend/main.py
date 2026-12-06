@@ -405,6 +405,201 @@ async def set_status(code: str, body: StatusIn, owner=Depends(require_owner)):
     return {"code": code, "status": body.status}
 
 
+# ---------- order import (past/offline orders) + manual quick-entry ----------
+_IST = timezone(timedelta(hours=5, minutes=30))
+
+
+def _parse_date(tok: str):
+    """YYYY-MM-DD, DD/MM/YYYY, DD-MM-YYYY -> tz-aware IST datetime (noon). None if unparseable."""
+    tok = tok.strip()
+    for fmt in ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%Y/%m/%d", "%d/%m/%y", "%d-%m-%y"):
+        try:
+            d = datetime.strptime(tok, fmt)
+            return d.replace(hour=12, minute=0, tzinfo=_IST)
+        except ValueError:
+            continue
+    return None
+
+
+def _parse_order_items(blob: str) -> list[dict]:
+    """'Paneer Tikka x2; Butter Naan x3' -> [{name, qty}, ...]. Separators ; or |."""
+    out = []
+    for chunk in re.split(r"[;|]", blob):
+        chunk = chunk.strip()
+        if not chunk:
+            continue
+        m = re.search(r"(.+?)\s*[x×*]\s*(\d{1,3})\s*$", chunk, re.I)
+        if m:
+            out.append({"name": m.group(1).strip(), "qty": int(m.group(2))})
+        else:
+            out.append({"name": chunk, "qty": 1})
+    return out
+
+
+def _parse_orders_text(text: str) -> list[dict]:
+    """Tolerant parser for pasted/CSV order history. One order per line.
+    Preferred:  date | items | total   e.g.  2026-11-28 | Paneer Tikka x2; Naan x3 | 520
+    Also ok:    date, total            e.g.  2026-11-28, 4200   (revenue-only, no items)
+    Items use ; to separate dishes and xN for quantity.
+    """
+    out = []
+    for raw in text.splitlines():
+        line = raw.strip().strip("|").strip()
+        if not line:
+            continue
+        low = line.lower().split(",")[0].split("|")[0].split("\t")[0].strip()
+        if low in ("date", "order date", "day"):
+            continue  # header
+        # split into up to 3 fields on | or tab (commas kept — item lists use ;)
+        parts = [p.strip() for p in re.split(r"[|\t]", line)]
+        when = total = None
+        items_blob = ""
+
+        def _is_num_only(x):
+            return _num(x) is not None and not re.search(r"[a-z]", x, re.I)
+
+        if len(parts) >= 3:
+            when = _parse_date(parts[0])
+            items_blob = parts[1] if when else parts[0]   # no leading date -> items first
+            total = _num(parts[-1]) if _is_num_only(parts[-1]) else None
+        elif len(parts) == 2:
+            d0 = _parse_date(parts[0])
+            if d0:                                          # date | (items or total)
+                when = d0
+                if _is_num_only(parts[1]):
+                    total = _num(parts[1])                  # date | total
+                else:
+                    items_blob = parts[1]                   # date | items
+            else:                                           # items | total  (no date)
+                items_blob = parts[0]
+                if _is_num_only(parts[1]):
+                    total = _num(parts[1])
+        else:
+            # single field: maybe "date, total" CSV or just items
+            csv = [p.strip() for p in line.split(",")]
+            if len(csv) == 2 and _num(csv[1]) is not None and not re.search(r"[a-z]", csv[1], re.I):
+                when, total = _parse_date(csv[0]), _num(csv[1])
+            else:
+                items_blob = line
+        items = _parse_order_items(items_blob) if items_blob else []
+        if not items and total is None:
+            continue
+        out.append({"when": when, "items": items, "total": total})
+    return out
+
+
+def _num(s: str):
+    m = re.search(r"\d{1,7}(?:\.\d+)?", s or "")
+    return int(float(m.group(0))) if m else None
+
+
+async def _apply_imported_orders(slug: str, parsed: list[dict], order_type: str) -> dict:
+    matched_cnt = unmatched = 0
+    rev = 0
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, slug)
+        menu = (await s.execute(select(db.MenuItem).where(
+            db.MenuItem.restaurant_id == rest.id))).scalars().all()
+        by_slug = {m.id: m for m in menu}
+        by_name = {m.name_en.lower(): m for m in menu}
+        for od in parsed:
+            code = "IM" + str(random.randint(100000, 999999))
+            subtotal = 0
+            rows = []
+            for it in od["items"]:
+                nm = it["name"]
+                mi = by_slug.get(_slugify(nm)) or by_name.get(nm.lower())
+                if not mi:  # fuzzy: first menu item whose name contains the token
+                    mi = next((m for m in menu if nm.lower() in m.name_en.lower()
+                               or m.name_en.lower() in nm.lower()), None)
+                price = mi.price if mi else 0
+                iid = mi.id if mi else _slugify(nm)
+                disp = mi.name_en if mi else nm[:120]
+                if mi:
+                    matched_cnt += 1
+                else:
+                    unmatched += 1
+                subtotal += price * it["qty"]
+                rows.append((iid, disp, price, it["qty"]))
+            total = od["total"] if od["total"] is not None else subtotal
+            if not rows and total is not None:
+                subtotal = total
+            when = od["when"] or datetime.now(_IST)
+            order = db.Order(code=code, restaurant_id=rest.id, order_type=order_type,
+                             source="imported", status="done", subtotal=subtotal, gst=0,
+                             delivery=0, total=total, created_at=when)
+            s.add(order)
+            await s.flush()
+            for iid, disp, price, qty in rows:
+                s.add(db.OrderItem(order_id=order.id, item_id=iid, name=disp, unit_price=price, qty=qty))
+            rev += total or 0
+        await s.commit()
+    return {"orders": len(parsed), "items_matched": matched_cnt, "items_unmatched": unmatched, "revenue": rev}
+
+
+class OrderImportTextIn(BaseModel):
+    text: str
+    order_type: str = "delivery"
+
+
+@app.post("/api/orders/import/text")
+async def orders_import_text(body: OrderImportTextIn, owner=Depends(require_owner)):
+    """Owner-only: bulk-load past/offline orders so analytics + combos have real history."""
+    _need_db()
+    parsed = _parse_orders_text(body.text)
+    if not parsed:
+        raise HTTPException(400, "No orders found. Use one order per line: "
+                                 "date | Dish xQty; Dish xQty | total  (e.g. 2026-11-28 | Paneer Tikka x2; Naan x3 | 520). "
+                                 "Revenue-only rows 'date, total' also work.")
+    res = await _apply_imported_orders(owner["slug"], parsed, body.order_type or "delivery")
+    return res
+
+
+class ManualLine(BaseModel):
+    id: str
+    qty: int = 1
+
+
+class ManualOrderIn(BaseModel):
+    lines: list[ManualLine]
+    customer_name: str = ""
+    customer_phone: str = ""
+    order_type: str = "takeaway"   # phone/walk-in default
+    source: str = "phone"          # phone | dine-in
+    status: str = "new"            # new so the kitchen board shows it
+
+
+@app.post("/api/orders/manual")
+async def orders_manual(body: ManualOrderIn, owner=Depends(require_owner)):
+    """Owner-only: quick-create a phone/walk-in order from the dashboard."""
+    _need_db()
+    if not body.lines:
+        raise HTTPException(400, "add at least one item")
+    items, cfg = await menu_for(owner["slug"])
+    by_id = {m["id"]: m for m in items}
+    cart = [{"kind": "item", "id": l.id, "qty": max(1, l.qty)} for l in body.lines if l.id in by_id]
+    if not cart:
+        raise HTTPException(400, "none of the items were found on the menu")
+    bill = agent_mod.price_cart(cart, items, cfg["gst_rate"], cfg["delivery_fee"], cfg["free_delivery_above"])
+    code = "MN" + str(random.randint(100000, 999999))
+    status = body.status if body.status in ("new", "preparing", "ready", "done") else "new"
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, owner["slug"])
+        order = db.Order(code=code, restaurant_id=rest.id, customer_name=body.customer_name,
+                         customer_phone=body.customer_phone, order_type=body.order_type,
+                         source=body.source if body.source in ("phone", "dine-in") else "phone",
+                         status=status, subtotal=bill["subtotal"], gst=bill["gst"],
+                         delivery=bill["delivery"], total=bill["total"])
+        s.add(order)
+        await s.flush()
+        for c in cart:
+            m = by_id[c["id"]]
+            s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=m["name_en"],
+                               unit_price=m["price"], qty=c["qty"]))
+        await s.commit()
+    return {"code": code, **bill, "status": status}
+
+
 # ---------- super-admin (platform owner) ----------
 class AdminCredIn(BaseModel):
     username: str

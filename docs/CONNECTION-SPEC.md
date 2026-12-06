@@ -49,6 +49,7 @@ Agreed before building, because the "connection" is the tricky part.
 
 | Situation | What happens |
 |---|---|
+| Has a website, keeps its own ordering | Can't pull data OUT of their site. They import past orders once (CSV/paste) so analytics + combos use real history, then new orders flow via the agent + manual entry |
 | Has a website but can't edit it | Use the hosted page as fallback, or you build it (Case C) |
 | Only on Instagram / WhatsApp, no site | Hosted page link in bio + table QR (Case B) |
 | Wants both their site AND a table QR | Embed on site AND share the hosted link — both feed the one dashboard (allowed, not required) |
@@ -67,6 +68,22 @@ Agreed before building, because the "connection" is the tricky part.
 - Chat + voice. Voice uses Sarvam high-accuracy ASR when the key is set, else the browser engine.
 - Languages: Gujarati, Hindi, English (including code-mixed).
 - Takes the order, suggests combos/discounts, confirms, and creates the order → dashboard.
+
+## 8a. How the dashboard stays useful — three order sources
+
+The dashboard is only ever as complete as the orders that flow through RestroAI
+(true of every POS). We make it complete via three channels, not by reading
+someone else's website:
+
+1. **Import past / offline orders** (`POST /api/orders/import/text`, owner-scoped)
+   — paste/CSV of history. Unlocks analytics + combos on day one, even before any
+   live order. Format: `date | Dish xQty; Dish xQty | total` (date/total optional;
+   `date, total` revenue-only rows also work). Imported orders: `source=imported`,
+   `status=done`, historical `created_at`. Unmatched dish names are kept by name.
+2. **AI agent** — new online orders auto-flow in live.
+3. **Manual quick-entry** (`POST /api/orders/manual`, owner-scoped) — phone/walk-in
+   orders tapped into the dashboard in seconds (`source=phone`/`dine-in`,
+   `status=new` so the kitchen board shows them).
 
 ## 9. Status
 

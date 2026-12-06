@@ -92,6 +92,28 @@
   .toast.in{transform:translateY(0);opacity:1}
   .toast .tt-h{font-weight:800;font-size:14px}.toast .tt-s{font-size:12.5px;opacity:.9;margin-top:2px}
   @media(max-width:520px){.toast{left:14px;right:14px;max-width:none}}
+  /* import + manual entry */
+  .rowbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:12px 0}
+  .fld{font-size:12.5px;color:var(--muted);display:flex;align-items:center}
+  textarea,.rowbar input,select{font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:10px;padding:9px 11px;color:var(--ink);background:#fff;outline:none}
+  textarea{width:100%;resize:vertical;line-height:1.5}
+  textarea:focus,.rowbar input:focus,select:focus{border-color:var(--saffron)}
+  .rowbar input{flex:1;min-width:120px}.rowbar select{min-width:120px}
+  .imphint{background:#fff7ec;border:1px solid #f3dcb6;border-radius:10px;padding:10px 12px;font-size:12.5px;color:#7a5a24;margin:4px 0 12px;line-height:1.7}
+  .imphint code{background:#fff;border:1px solid #eadcc3;border-radius:6px;padding:1px 6px;font-size:12px}
+  .okbox{background:#eaf7ef;border:1px solid #bfe6cd;border-radius:10px;padding:12px 14px;font-size:13.5px;color:#1f6b41;margin-top:14px}
+  .warn{background:#fdecec;border:1px solid #f3c4c4;border-radius:10px;padding:10px 12px;font-size:13px;color:#9c2b2b;margin-top:14px}
+  .ovl{position:fixed;inset:0;z-index:300;background:rgba(20,20,25,.45);display:none;align-items:flex-end;justify-content:center}
+  .ovl.open{display:flex}
+  .modal{background:#fff;width:100%;max-width:480px;border-radius:18px 18px 0 0;max-height:90vh;display:flex;flex-direction:column;box-shadow:0 -10px 40px rgba(0,0,0,.25)}
+  @media(min-width:560px){.ovl{align-items:center}.modal{border-radius:18px}}
+  .mh{display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-bottom:1px solid var(--line);font-size:15px}
+  .mh .x{background:none;border:none;font-size:17px;cursor:pointer;color:var(--muted)}
+  .mb{padding:14px 18px;overflow:auto}
+  .mf{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:14px 18px;border-top:1px solid var(--line)}
+  .mlines{margin:4px 0 2px}
+  .mline{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
+  .mline .rm{background:none;border:none;color:#b34;cursor:pointer;font-size:12px;margin-left:6px}
 </style>
 </head>
 <body>
@@ -124,7 +146,8 @@ function inrk(n){n=n||0;return n>=100000?"₹"+(n/100000).toFixed(1)+"L":n>=1000
 // ---- state + data ----
 var state={view:"overview",nav:[
   ["overview","Overview","▦"],["orders","Live Orders","🧾"],["menu","Menu","🍽"],
-  ["analytics","Analytics","📈"],["customers","Customers","👥"],["settings","Settings","⚙"]]};
+  ["analytics","Analytics","📈"],["customers","Customers","👥"],
+  ["import","Import orders","📥"],["settings","Settings","⚙"]]};
 var ORDERS=[];      // real orders from backend
 var MENU=[];        // real menu items
 var STATUSES=["new","preparing","ready","done"];
@@ -165,7 +188,7 @@ function showToast(title,sub,onclick){var t=document.createElement("div");t.clas
 
 // ---- nav / routing ----
 function go(v){state.view=v;document.getElementById("nav").classList.remove("open");render();}
-var TITLES={overview:["Overview","Today at "+RLABEL],orders:["Live Orders","Kitchen board — accept, prepare, complete"],menu:["Menu","Your dishes, prices & availability"],analytics:["Analytics","Trends from your real orders"],customers:["Customers","People who ordered from you"],settings:["Settings","Restaurant & account"]};
+var TITLES={overview:["Overview","Today at "+RLABEL],orders:["Live Orders","Kitchen board — accept, prepare, complete"],menu:["Menu","Your dishes, prices & availability"],analytics:["Analytics","Trends from your real orders"],customers:["Customers","People who ordered from you"],import:["Import orders","Load past & offline orders so analytics and combos use your real history"],settings:["Settings","Restaurant & account"]};
 function renderNav(){
  var pend=activeOrders().filter(function(o){return o.status==="new";}).length;
  var h='<div class="brand"><div class="mark">🍲</div><div><b>'+esc(RLABEL)+'</b><small>'+esc(SLUG)+' · RestroAI</small></div></div><div class="navscroll"><div class="navlbl">Manage</div>';
@@ -182,7 +205,7 @@ function render(){
  document.getElementById("sub").textContent=t[1];
  document.getElementById("livelbl").textContent="Live · "+new Date().toLocaleTimeString("en-IN",{hour:"numeric",minute:"2-digit"});
  var c=document.getElementById("content");
- c.innerHTML=({overview:vOverview,orders:vOrders,menu:vMenu,analytics:vAnalytics,customers:vCustomers,settings:vSettings}[state.view]||vOverview)();
+ c.innerHTML=({overview:vOverview,orders:vOrders,menu:vMenu,analytics:vAnalytics,customers:vCustomers,import:vImport,settings:vSettings}[state.view]||vOverview)();
 }
 
 function emptyState(icon,title,msg){return '<div class="card"><div class="empty"><div class="big">'+icon+'</div><h4>'+title+'</h4><p>'+msg+'</p></div></div>';}
@@ -215,7 +238,8 @@ function tm(o){var d=new Date(o.created_at);var today=new Date();var sameDay=d.t
 function vOrders(){
  var act=activeOrders().filter(function(o){return o.status!=="done";});
  var doneToday=activeOrders().filter(function(o){return o.status==="done"&&oTime(o)>=startOfToday();});
- var h='<div class="board">';
+ var h='<div class="rowbar"><div class="sub">Add a phone or walk-in order so it joins the board and your analytics.</div><button class="btn btn-p" onclick="openManual()">+ New order</button></div>';
+ h+='<div class="board">';
  STATUSES.forEach(function(st){
   var list=(st==="done")?doneToday:act.filter(function(o){return o.status===st;});
   h+='<div class="col"><h4>'+STLABEL[st]+' <span>'+list.length+'</span></h4>';
@@ -297,6 +321,75 @@ function vSettings(){
    '</table></div>'+
    '<div class="card"><h3>Plan, billing, menu &amp; agent setup</h3><div class="sub">Manage your plan, import your menu, set item costs and get your agent embed/QR.</div>'+
    '<a class="btn btn-p" href="/account/" style="display:inline-block;text-decoration:none">Open Account &amp; billing →</a></div>';
+}
+
+function vImport(){
+ var sample="2026-11-28 | Paneer Tikka x2; Butter Naan x3 | 520\n2026-11-27 | Veg Biryani x1; Gulab Jamun x2 | 340\n2026-11-26 | Masala Dosa x1 | 120";
+ return '<div class="card"><h3>Import past &amp; offline orders</h3>'
+  +'<div class="sub">Already have sales history — from your website, an old POS, or a register? Paste it once. Your analytics, best-sellers and combo suggestions start working immediately, on your real numbers.</div>'
+  +'<div class="imphint"><b>One order per line:</b> <code>date | Dish xQty; Dish xQty | total</code><br>'
+  +'Separate dishes with <b>;</b> and quantity with <b>x</b>. Date and total are optional. A plain <code>date, total</code> line works too (revenue only).</div>'
+  +'<textarea id="impText" rows="9" placeholder="'+esc(sample)+'"></textarea>'
+  +'<div class="rowbar"><label class="fld">Order type&nbsp;<select id="impType"><option value="delivery">Delivery</option><option value="takeaway">Takeaway</option><option value="dine-in">Dine-in</option></select></label>'
+  +'<button class="btn btn-p" id="impBtn" onclick="doImportOrders()">Import orders</button></div>'
+  +'<div id="impResult"></div></div>';
+}
+async function doImportOrders(){
+ var txt=(document.getElementById("impText").value||"").trim();
+ var type=document.getElementById("impType").value;
+ var out=document.getElementById("impResult");
+ if(!txt){out.innerHTML='<p class="warn">Paste at least one order line.</p>';return;}
+ var btn=document.getElementById("impBtn");btn.disabled=true;btn.textContent="Importing…";
+ try{
+  var r=await fetch(API+"/api/orders/import/text",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},authH()),body:JSON.stringify({text:txt,order_type:type})});
+  var j=await r.json();
+  if(!r.ok){out.innerHTML='<p class="warn">'+esc(j.detail||"Could not import. Check the format above.")+'</p>';}
+  else{out.innerHTML='<div class="okbox"><b>✓ Imported '+j.orders+' orders</b> · '+inr(j.revenue)+' revenue · '+j.items_matched+' items matched'+(j.items_unmatched?(' · '+j.items_unmatched+' not on the menu (kept by name)'):'')+'<br><span class="sub">Open Analytics to see it reflected.</span></div>';document.getElementById("impText").value="";_seenOrders={};_firstLoad=true;loadOrders();}
+ }catch(e){out.innerHTML='<p class="warn">Network error — the server may be waking up. Try again in a few seconds.</p>';}
+ btn.disabled=false;btn.textContent="Import orders";
+}
+
+// ---- manual quick-entry (phone / walk-in) ----
+var MANUAL=[];
+function openManual(){
+ if(!MENU.length){showToast("No menu yet","Import your menu from the Account page first");return;}
+ MANUAL=[];
+ var opts=MENU.map(function(m){return '<option value="'+esc(m.id)+'">'+esc(m.name_en)+' — '+inr(m.price)+'</option>';}).join("");
+ var el=document.getElementById("manualModal");
+ if(!el){el=document.createElement("div");el.id="manualModal";el.className="ovl";document.body.appendChild(el);}
+ el.innerHTML='<div class="modal"><div class="mh"><b>New phone / walk-in order</b><button class="x" onclick="closeManual()">✕</button></div>'
+  +'<div class="mb">'
+  +'<div class="rowbar"><select id="mSel">'+opts+'</select><input id="mQty" type="number" min="1" value="1" style="width:62px"><button class="btn btn-o" onclick="addManual()">Add</button></div>'
+  +'<div id="mLines" class="mlines"></div>'
+  +'<div class="rowbar"><input id="mName" placeholder="Customer name (optional)"><input id="mPhone" placeholder="Phone (optional)"></div>'
+  +'<div class="rowbar"><label class="fld">Type&nbsp;<select id="mType"><option value="takeaway">Takeaway</option><option value="dine-in">Dine-in</option><option value="delivery">Delivery</option></select></label>'
+  +'<label class="fld">Source&nbsp;<select id="mSrc"><option value="phone">Phone</option><option value="dine-in">Walk-in</option></select></label></div>'
+  +'</div>'
+  +'<div class="mf"><span id="mTotal" class="sub">No items yet</span><button class="btn btn-p" id="mPlace" onclick="submitManual()" disabled>Place order</button></div></div>';
+ el.classList.add("open");
+ renderManual();
+}
+function closeManual(){var el=document.getElementById("manualModal");if(el)el.classList.remove("open");}
+function _mItem(id){return MENU.find(function(x){return x.id===id;})||{name_en:id,price:0};}
+function addManual(){var id=document.getElementById("mSel").value;var q=Math.max(1,parseInt(document.getElementById("mQty").value||"1",10));var ex=MANUAL.filter(function(l){return l.id===id;})[0];if(ex)ex.qty+=q;else MANUAL.push({id:id,qty:q});document.getElementById("mQty").value="1";renderManual();}
+function rmManual(id){MANUAL=MANUAL.filter(function(l){return l.id!==id;});renderManual();}
+function renderManual(){
+ var box=document.getElementById("mLines");if(!box)return;
+ if(!MANUAL.length){box.innerHTML='<p class="sub" style="padding:8px 2px">Add items above to build the order.</p>';document.getElementById("mTotal").textContent="No items yet";document.getElementById("mPlace").disabled=true;return;}
+ var sub=0,h="";
+ MANUAL.forEach(function(l){var m=_mItem(l.id),lt=m.price*l.qty;sub+=lt;h+='<div class="mline"><span>'+l.qty+'× '+esc(m.name_en)+'</span><span class="tab">'+inr(lt)+' <button class="rm" onclick="rmManual(\''+esc(l.id)+'\')">✕</button></span></div>';});
+ box.innerHTML=h;
+ document.getElementById("mTotal").textContent="Subtotal "+inr(sub)+" · taxes added automatically";
+ document.getElementById("mPlace").disabled=false;
+}
+async function submitManual(){
+ if(!MANUAL.length)return;
+ var btn=document.getElementById("mPlace");btn.disabled=true;btn.textContent="Placing…";
+ var body={lines:MANUAL.map(function(l){return{id:l.id,qty:l.qty};}),customer_name:(document.getElementById("mName").value||""),customer_phone:(document.getElementById("mPhone").value||""),order_type:document.getElementById("mType").value,source:document.getElementById("mSrc").value};
+ try{var r=await fetch(API+"/api/orders/manual",{method:"POST",headers:Object.assign({"Content-Type":"application/json"},authH()),body:JSON.stringify(body)});var j=await r.json();
+  if(!r.ok){btn.disabled=false;btn.textContent="Place order";showToast("Could not place order",esc(j.detail||""));return;}
+  closeManual();showToast("✓ Order #"+j.code+" added",inr(j.total));loadOrders();go("orders");
+ }catch(e){btn.disabled=false;btn.textContent="Place order";showToast("Network error","Try again");}
 }
 
 // ---- boot ----
