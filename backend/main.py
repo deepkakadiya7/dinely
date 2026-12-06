@@ -226,9 +226,11 @@ async def menu(restaurant: str = "spice-garden"):
         items = [{"id": m.id, "name_en": m.name_en, "name_hi": m.name_hi, "name_gu": m.name_gu,
                   "price": m.price, "veg": m.veg, "jain": m.jain, "category": m.category,
                   "emoji": m.emoji, "sold30d": m.sold30d, "available": m.available, "cost": m.cost} for m in rows]
+        ent = await _entitlement_for(s, rest)
         return {"restaurant": {"slug": rest.slug, "name": rest.name, "city": rest.city,
                                "gst_rate": rest.gst_rate, "delivery_fee": rest.delivery_fee,
-                               "free_delivery_above": rest.free_delivery_above}, "items": items}
+                               "free_delivery_above": rest.free_delivery_above},
+                "ordering_enabled": ent["ordering"], "items": items}
 
 
 def _now_ist_hour() -> int:
@@ -296,8 +298,12 @@ async def agent_chat(body: ChatIn):
     reply = out["reply"]
     if out.get("done"):
         placed = await _place_order_from_cart(out["cart"], body.restaurant, body.lang, items, cfg, body.address or "")
-        lang = body.lang if body.lang in agent_mod.CONFIRMED else "en"
-        reply = agent_mod.CONFIRMED[lang].format(total=placed["total"], code=placed["code"])
+        if placed.get("blocked"):
+            placed = None
+            reply = ORDERING_PAUSED_MSG
+        else:
+            lang = body.lang if body.lang in agent_mod.CONFIRMED else "en"
+            reply = agent_mod.CONFIRMED[lang].format(total=placed["total"], code=placed["code"])
     return {
         "reply": reply,
         "cart": out["cart"],
@@ -321,6 +327,8 @@ async def _place_order_from_cart(cart, slug: str, lang: str, items, cfg, address
         rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == slug))).scalar_one_or_none()
         if not rest:
             return {"code": code, **bill, "persisted": False}
+        if not (await _entitlement_for(s, rest))["ordering"]:
+            return {"blocked": True}
         order = db.Order(code=code, restaurant_id=rest.id, address=address, source="ai-call", lang=lang,
                          subtotal=bill["subtotal"], gst=bill["gst"], delivery=bill["delivery"], total=bill["total"])
         s.add(order)
@@ -350,6 +358,8 @@ async def create_order(body: OrderIn):
         rest = (await s.execute(select(db.Restaurant).where(db.Restaurant.slug == body.restaurant))).scalar_one_or_none()
         if not rest:
             raise HTTPException(404, "restaurant not found")
+        if not (await _entitlement_for(s, rest))["ordering"]:
+            raise HTTPException(402, ORDERING_PAUSED_MSG)
         order = db.Order(code=code, restaurant_id=rest.id, customer_name=body.customer_name,
                          customer_phone=body.customer_phone, address=body.address, order_type=body.order_type,
                          source=body.source, lang=body.lang, subtotal=bill["subtotal"], gst=bill["gst"],
@@ -585,6 +595,8 @@ async def orders_manual(body: ManualOrderIn, owner=Depends(require_owner)):
     status = body.status if body.status in ("new", "preparing", "ready", "done") else "new"
     async with db.SessionLocal() as s:
         rest = await _rest_by_slug(s, owner["slug"])
+        if not (await _entitlement_for(s, rest))["ordering"]:
+            raise HTTPException(402, "Your free trial has ended — pick a plan to resume taking orders.")
         order = db.Order(code=code, restaurant_id=rest.id, customer_name=body.customer_name,
                          customer_phone=body.customer_phone, order_type=body.order_type,
                          source=body.source if body.source in ("phone", "dine-in") else "phone",
@@ -804,6 +816,40 @@ async def _rest_by_slug(s, slug: str):
     return rest
 
 
+# ---- trial + entitlement (the revenue gate) ----
+TRIAL_DAYS = 14
+
+
+def _aware(dt):
+    return dt if (dt is None or dt.tzinfo) else dt.replace(tzinfo=timezone.utc)
+
+
+def _entitlement(rest, sub):
+    """Returns ordering entitlement: trialing (within 14 days), active (paid), or expired."""
+    now = datetime.now(timezone.utc)
+    trial_end = _aware(rest.created_at or now) + timedelta(days=TRIAL_DAYS)
+    pe = _aware(sub.period_end) if sub else None
+    if sub and sub.status == "active" and pe and pe > now:
+        return {"state": "active", "plan": sub.plan, "ordering": True,
+                "trial_end": trial_end.isoformat(), "period_end": pe.isoformat(), "days_left": None}
+    if now < trial_end:
+        return {"state": "trialing", "plan": "trial", "ordering": True,
+                "trial_end": trial_end.isoformat(), "period_end": None,
+                "days_left": max(0, (trial_end - now).days)}
+    return {"state": "expired", "plan": (sub.plan if sub else "trial"), "ordering": False,
+            "trial_end": trial_end.isoformat(), "period_end": None, "days_left": 0}
+
+
+async def _entitlement_for(s, rest):
+    sub = (await s.execute(select(db.Subscription).where(
+        db.Subscription.restaurant_id == rest.id))).scalar_one_or_none()
+    return _entitlement(rest, sub)
+
+
+ORDERING_PAUSED_MSG = ("Ordering is paused — this restaurant's free trial has ended. "
+                       "The owner needs to pick a plan to start taking orders again.")
+
+
 @app.get("/api/billing/plans")
 async def billing_plans(track: str | None = None):
     t = _resolve_track(track)
@@ -818,10 +864,11 @@ async def billing_status(owner=Depends(require_owner)):
     async with db.SessionLocal() as s:
         rest = await _rest_by_slug(s, owner["slug"])
         sub = (await s.execute(select(db.Subscription).where(db.Subscription.restaurant_id == rest.id))).scalar_one_or_none()
-        if not sub:
-            return {"plan": "trial", "status": "trialing", "period_end": None}
-        return {"plan": sub.plan, "status": sub.status,
-                "period_end": sub.period_end.isoformat() if sub.period_end else None}
+        ent = _entitlement(rest, sub)
+        # status mirrors entitlement state so the UI can show trial/active/expired clearly
+        return {"plan": ent["plan"], "status": ent["state"], "ordering": ent["ordering"],
+                "days_left": ent["days_left"], "trial_end": ent["trial_end"],
+                "period_end": ent["period_end"]}
 
 
 class BillingOrderIn(BaseModel):

@@ -20,6 +20,7 @@ body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;b
 .card .sub{font-size:12.5px;color:var(--muted);margin:0 0 15px}
 .badge{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:700;padding:4px 10px;border-radius:999px}
 .badge.trial{background:#fff3d6;color:#9a6b00}.badge.active{background:#e4f6ec;color:var(--ok)}
+.badge.expired{background:#fdecec;color:#b8322a}
 .plans{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
 @media(max-width:640px){.plans{grid-template-columns:1fr}}
 .plan{border:1.5px solid var(--line);border-radius:14px;padding:15px;background:#fff;position:relative;display:flex;flex-direction:column}
@@ -228,10 +229,11 @@ async function loadBilling(){
     if(tn)tn.textContent=track==="site"?"Plans for restaurants with their own website (agent widget only)."
                                         :"Plans for restaurants without a website (we host your ordering page + QR).";
     var st=await (await fetch(API+"/api/billing/status",{headers:H()})).json();
-    if(st&&st.plan&&st.status==="active"){CUR=st.plan;
-      var b=document.getElementById("planbadge");b.className="badge active";b.textContent=(nameOf(st.plan))+" · Active";
-      if(st.period_end)document.getElementById("planend").textContent="· renews "+new Date(st.period_end).toLocaleDateString("en-IN",{day:"numeric",month:"short"});
-    }
+    var b=document.getElementById("planbadge"),pe=document.getElementById("planend");pe.textContent="";
+    if(st&&st.status==="active"){CUR=st.plan;b.className="badge active";b.textContent=nameOf(st.plan)+" · Active";
+      if(st.period_end)pe.textContent="· renews "+new Date(st.period_end).toLocaleDateString("en-IN",{day:"numeric",month:"short"});
+    }else if(st&&st.status==="trialing"){CUR="trial";b.className="badge trial";b.textContent="Free trial · "+st.days_left+" day"+(st.days_left===1?"":"s")+" left";
+    }else if(st&&st.status==="expired"){CUR="trial";b.className="badge expired";b.textContent="Trial ended — pick a plan to resume orders";}
     document.getElementById("gwnote").textContent=GW_LIVE?"":"Demo mode — Razorpay keys not set on the server, so upgrades activate instantly without a real charge.";
     renderPlans();
   }catch(e){document.getElementById("billmsg").textContent="Couldn't load plans — the server may be waking up.";}

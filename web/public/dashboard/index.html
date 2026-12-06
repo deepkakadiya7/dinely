@@ -114,6 +114,10 @@
   .mlines{margin:4px 0 2px}
   .mline{display:flex;justify-content:space-between;align-items:center;padding:7px 0;border-bottom:1px dashed var(--line);font-size:13.5px}
   .mline .rm{background:none;border:none;color:#b34;cursor:pointer;font-size:12px;margin-left:6px}
+  .bb{margin:14px 20px 0;padding:12px 16px;border-radius:12px;font-size:13.5px;line-height:1.5}
+  .bb a{font-weight:800;white-space:nowrap}
+  .bb-stop{background:#fdecec;border:1px solid #f3c4c4;color:#9c2b2b}.bb-stop a{color:#9c2b2b}
+  .bb-warn{background:#fff7ec;border:1px solid #f3dcb6;color:#7a5a24}.bb-warn a{color:var(--saffron-dark)}
 </style>
 </head>
 <body>
@@ -125,6 +129,7 @@
       <div><h1 id="ttl">Overview</h1><p id="sub">—</p></div>
       <div class="live"><span class="livedot"></span><span id="livelbl">Live</span></div>
     </div>
+    <div id="billbanner"></div>
     <div class="content" id="content"></div>
   </main>
 </div>
@@ -393,7 +398,18 @@ async function submitManual(){
 }
 
 // ---- boot ----
+async function loadBillingBanner(){
+ try{var st=await (await fetch(API+"/api/billing/status",{headers:authH()})).json();
+  var el=document.getElementById("billbanner");if(!el)return;
+  if(st&&st.status==="expired"){
+    el.innerHTML='<div class="bb bb-stop">⛔ <b>Your free trial has ended.</b> New orders are paused — the agent and your ordering page won\'t take orders until you pick a plan. <a href="/account/">Choose a plan →</a></div>';
+  }else if(st&&st.status==="trialing"&&st.days_left<=3){
+    el.innerHTML='<div class="bb bb-warn">⏳ <b>'+st.days_left+' day'+(st.days_left===1?"":"s")+' left</b> in your free trial. <a href="/account/">Pick a plan</a> to keep taking orders.</div>';
+  }else{el.innerHTML="";}
+ }catch(e){}
+}
 render();
+loadBillingBanner();
 loadOrders();
 loadMenu();
 setInterval(loadOrders,8000);

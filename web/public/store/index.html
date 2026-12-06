@@ -58,6 +58,7 @@ fetch(API+"/api/menu?restaurant="+encodeURIComponent(R)).then(function(r){if(!r.
   document.getElementById("htitle").textContent=(rest.name||"Our")+" — order online";
   document.title=(rest.name||"Order")+" · order online";
   state.items=items;
+  if(d.ordering_enabled===false){var bn=document.createElement("div");bn.style.cssText="background:#fdecec;color:#9c2b2b;padding:12px 16px;text-align:center;font-weight:700;font-size:14px";bn.textContent="⛔ Online ordering is temporarily unavailable. Please contact the restaurant directly.";document.body.insertBefore(bn,document.body.firstChild);}
   var order=["Starters","Gujarati","Punjabi","Breads","Chinese","Beverages","Desserts"];
   var present=[];order.forEach(function(c){if(items.some(function(i){return i.category===c}))present.push(c)});
   items.forEach(function(i){if(present.indexOf(i.category)<0)present.push(i.category)});
