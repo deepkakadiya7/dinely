@@ -133,6 +133,7 @@ textarea{min-height:140px;border:1.5px solid var(--line);border-radius:10px;padd
   <div class="card">
     <h2>Plan &amp; billing</h2>
     <p class="sub">Current plan: <span id="planbadge" class="badge trial">Trial</span> <span id="planend" style="font-size:12px;color:var(--muted)"></span></p>
+    <p class="sub" id="tracknote" style="margin-top:-6px"></p>
     <div class="plans" id="plans"></div>
     <div class="msg" id="billmsg"></div>
     <p class="hint" id="gwnote"></p>
@@ -210,16 +211,22 @@ function pickWeb(v){
   document.getElementById("webq").style.display = v?"none":"block";
   document.getElementById("optA").style.display = v==="yes"?"block":"none";
   document.getElementById("optB").style.display = v==="no"?"block":"none";
+  if(v && typeof loadBilling==="function"){ loadBilling(); }  // price sheet follows the website choice
 }
 (function(){ var saved=""; try{saved=localStorage.getItem("restroai_haswebsite")||"";}catch(e){} pickWeb(saved); })();
 
 // ---------- billing ----------
 var PLANS=[],GW_LIVE=false,GW_KEY="",CUR="trial";
 function money(n){return"₹"+n.toLocaleString("en-IN");}
+function curTrack(){var v="";try{v=localStorage.getItem("restroai_haswebsite")||"";}catch(e){}return v==="yes"?"site":"hosted";}
 async function loadBilling(){
   try{
-    var p=await (await fetch(API+"/api/billing/plans")).json();
+    var track=curTrack();
+    var p=await (await fetch(API+"/api/billing/plans?track="+track)).json();
     PLANS=p.plans;GW_LIVE=p.live;GW_KEY=p.key_id||"";
+    var tn=document.getElementById("tracknote");
+    if(tn)tn.textContent=track==="site"?"Plans for restaurants with their own website (agent widget only)."
+                                        :"Plans for restaurants without a website (we host your ordering page + QR).";
     var st=await (await fetch(API+"/api/billing/status",{headers:H()})).json();
     if(st&&st.plan&&st.status==="active"){CUR=st.plan;
       var b=document.getElementById("planbadge");b.className="badge active";b.textContent=(nameOf(st.plan))+" · Active";
@@ -229,7 +236,7 @@ async function loadBilling(){
     renderPlans();
   }catch(e){document.getElementById("billmsg").textContent="Couldn't load plans — the server may be waking up.";}
 }
-function nameOf(id){var f=PLANS.find(function(x){return x.id===id;});return f?f.name:id;}
+function nameOf(id){var f=PLANS.find(function(x){return x.id===id;});if(f)return f.name;var t=(id||"").split("_").pop();return t?t.charAt(0).toUpperCase()+t.slice(1):id;}
 function renderPlans(){
   document.getElementById("plans").innerHTML=PLANS.map(function(p){
     var isCur=CUR===p.id;

@@ -747,20 +747,52 @@ async def login(body: LoginIn):
 
 # ---------- billing (Phase 5b: self-serve plans via Razorpay) ----------
 # Prices in ₹/month. Edit freely — the frontend reads these live from /api/billing/plans.
+# Two tracks, keyed to whether the restaurant already has a website:
+#   site   = they have their own website -> we only power the agent widget (cheaper)
+#   hosted = no website -> we host their whole ordering page + QR (costs a bit more)
+# Plan ids are "<track>_<tier>" (e.g. "site_pro", "hosted_starter").
 PLANS = {
-    "starter": {"name": "Starter", "price": 999,
-                "tagline": "Get online and take orders",
-                "features": ["AI chat agent (Guj/Hindi/English)", "Hosted ordering page",
-                             "Owner dashboard + live orders", "1 outlet"]},
-    "pro": {"name": "Pro", "price": 2499, "popular": True,
-            "tagline": "The full AI ordering stack",
-            "features": ["Everything in Starter", "Voice agent (browser)", "Smart combos (low+high sellers)",
-                         "Menu import (CSV / paste / photo)", "Sales analytics", "Embeddable website widget"]},
-    "business": {"name": "Business", "price": 4999,
-                 "tagline": "Scale across outlets",
-                 "features": ["Everything in Pro", "Live phone calls (Exotel)", "Up to 5 outlets",
-                              "Priority support", "Custom domain"]},
+    "site": {
+        "starter": {"name": "Starter", "price": 799,
+                    "tagline": "Add the AI agent to your site",
+                    "features": ["AI chat agent (Guj/Hindi/English)", "Embed widget on your website",
+                                 "Owner dashboard + live orders", "1 outlet"]},
+        "pro": {"name": "Pro", "price": 1999, "popular": True,
+                "tagline": "The full AI ordering stack",
+                "features": ["Everything in Starter", "Voice agent (browser)", "Smart profit combos",
+                             "Menu import (CSV / paste / photo)", "Sales analytics"]},
+        "business": {"name": "Business", "price": 3999,
+                     "tagline": "Scale across outlets",
+                     "features": ["Everything in Pro", "Live phone calls (Exotel)", "Up to 5 outlets",
+                                  "Priority support"]},
+    },
+    "hosted": {
+        "starter": {"name": "Starter", "price": 999,
+                    "tagline": "Get online and take orders",
+                    "features": ["AI chat agent (Guj/Hindi/English)", "Hosted ordering page + table QR",
+                                 "Owner dashboard + live orders", "1 outlet"]},
+        "pro": {"name": "Pro", "price": 2499, "popular": True,
+                "tagline": "The full AI ordering stack",
+                "features": ["Everything in Starter", "Voice agent (browser)", "Smart profit combos",
+                             "Menu import (CSV / paste / photo)", "Sales analytics"]},
+        "business": {"name": "Business", "price": 4999,
+                     "tagline": "Scale across outlets",
+                     "features": ["Everything in Pro", "Live phone calls (Exotel)", "Up to 5 outlets",
+                                  "Priority support", "Custom domain"]},
+    },
 }
+
+
+def _resolve_track(track: str | None) -> str:
+    return "site" if track in ("site", "yes") else "hosted"
+
+
+def _get_plan(plan_id: str):
+    """plan_id is '<track>_<tier>' (e.g. 'site_pro'). Returns (plan_dict, track, tier) or (None,.. )."""
+    if not plan_id or "_" not in plan_id:
+        return None, None, None
+    track, tier = plan_id.split("_", 1)
+    return (PLANS.get(track, {}).get(tier), track, tier)
 RZP_KEY_ID = os.getenv("RAZORPAY_KEY_ID", "")
 RZP_KEY_SECRET = os.getenv("RAZORPAY_KEY_SECRET", "")
 
@@ -773,8 +805,10 @@ async def _rest_by_slug(s, slug: str):
 
 
 @app.get("/api/billing/plans")
-async def billing_plans():
-    return {"plans": [{"id": k, **v} for k, v in PLANS.items()],
+async def billing_plans(track: str | None = None):
+    t = _resolve_track(track)
+    return {"track": t,
+            "plans": [{"id": f"{t}_{tier}", "tier": tier, **v} for tier, v in PLANS[t].items()],
             "live": bool(RZP_KEY_ID and RZP_KEY_SECRET), "key_id": RZP_KEY_ID}
 
 
@@ -797,7 +831,7 @@ class BillingOrderIn(BaseModel):
 @app.post("/api/billing/order")
 async def billing_order(body: BillingOrderIn, owner=Depends(require_owner)):
     _need_db()
-    plan = PLANS.get(body.plan)
+    plan, track, tier = _get_plan(body.plan)
     if not plan:
         raise HTTPException(400, "unknown plan")
     amount = plan["price"] * 100  # paise
@@ -842,7 +876,7 @@ class BillingVerifyIn(BaseModel):
 @app.post("/api/billing/verify")
 async def billing_verify(body: BillingVerifyIn, owner=Depends(require_owner)):
     _need_db()
-    if body.plan not in PLANS:
+    if _get_plan(body.plan)[0] is None:
         raise HTTPException(400, "unknown plan")
     if not (RZP_KEY_ID and RZP_KEY_SECRET):
         # No gateway configured — activate directly (demo). Mark so UI can show a banner.
