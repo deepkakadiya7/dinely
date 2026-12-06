@@ -205,7 +205,7 @@ class RestaurantIn(BaseModel):
     name: str
     city: str = ""
     slug: str | None = None
-    seed_menu: bool = True
+    seed_menu: bool = False  # tenants start empty; import the real menu
 
 
 # ---------- routes ----------
@@ -532,10 +532,7 @@ async def signup(body: SignupIn):
                              delivery_fee=30, free_delivery_above=299)
         s.add(rest)
         await s.flush()
-        for m in SEED["items"]:  # start every new restaurant with a starter menu they can edit
-            s.add(db.MenuItem(restaurant_id=rest.id, id=m["id"], name_en=m["name_en"], name_hi=m["name_hi"],
-                              name_gu=m["name_gu"], price=m["price"], veg=m["veg"], jain=m.get("jain", False),
-                              category=m["category"], emoji=m["emoji"], sold30d=0))
+        # New restaurants start empty — they import their real menu in onboarding (no demo data).
         s.add(db.Owner(email=email, pw_hash=_hash_pw(body.password), restaurant_id=rest.id))
         await s.commit()
     return {"token": _make_token(email, slug), "restaurant": slug, "name": body.restaurant_name, "email": email}
