@@ -1,4 +1,4 @@
-/* RestroAI embeddable AI ordering widget (chat + voice).
+/* Dinely embeddable AI ordering widget (chat + voice).
  * Install on any website with ONE line:
  *   <script src="https://restro-ai-ten.vercel.app/widget.js" data-r="your-restaurant-slug"></script>
  * Optional: data-api="https://restro-ai-api.onrender.com", data-primary="#e8891c"
@@ -83,7 +83,7 @@
     '<div class="inbar"><input id="inp" autocomplete="off"/>' +
     '<button class="ib mic" id="mic" title="Press to talk"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="9" y="2" width="6" height="11" rx="3"/><path d="M5 10a7 7 0 0014 0M12 17v4"/></svg></button>' +
     '<button class="ib send" id="send"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2 11 13M22 2l-7 20-4-9-9-4z"/></svg></button></div>' +
-    '<div class="brand">⚡ Powered by RestroAI</div>' +
+    '<div class="brand">⚡ Powered by Dinely</div>' +
     '</div>';
 
   var $ = function (id) { return root.getElementById(id); };

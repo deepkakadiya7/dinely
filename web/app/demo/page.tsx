@@ -14,9 +14,9 @@ export default function Demo() {
   return (
     <>
       <div className="border-b border-line bg-ink/5 px-4 py-2 text-center text-xs text-muted">
-        This is a live demo restaurant powered by RestroAI ·{" "}
+        This is a live demo restaurant powered by Dinely ·{" "}
         <a href="/" className="font-semibold text-saffron-dark hover:underline">
-          ← Back to RestroAI
+          ← Back to Dinely
         </a>
       </div>
       <section className="relative overflow-hidden">

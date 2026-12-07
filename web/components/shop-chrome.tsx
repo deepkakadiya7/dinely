@@ -6,7 +6,7 @@ import { CartDrawer } from "./cart-drawer";
 import { RESTAURANT } from "@/lib/restaurant";
 
 // The restaurant chrome (header, cart, footer) shows on the demo/shop routes,
-// but NOT on the RestroAI marketing landing page at "/".
+// but NOT on the Dinely marketing landing page at "/".
 function isShop(path: string | null) {
   return path !== "/";
 }
@@ -24,7 +24,7 @@ export function ShopFooter() {
   return (
     <footer className="border-t border-line py-8 text-center text-xs text-muted">
       {RESTAURANT.name}, {RESTAURANT.city} · Demo restaurant ·{" "}
-      <span className="font-semibold text-ink">Powered by RestroAI</span>
+      <span className="font-semibold text-ink">Powered by Dinely</span>
     </footer>
   );
 }

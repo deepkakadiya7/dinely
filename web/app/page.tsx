@@ -5,9 +5,9 @@ import {
 } from "lucide-react";
 
 export const metadata: Metadata = {
-  title: "RestroAI — the AI ordering agent for Indian restaurants",
+  title: "Dinely — the AI ordering agent for Indian restaurants",
   description:
-    "RestroAI gives your restaurant a multilingual AI agent (Gujarati, Hindi & English) that answers calls and chats, takes orders, upsells smart combos, and feeds a live owner dashboard. Works on your website or a hosted page.",
+    "Dinely gives your restaurant a multilingual AI agent (Gujarati, Hindi & English) that answers calls and chats, takes orders, upsells smart combos, and feeds a live owner dashboard. Works on your website or a hosted page.",
 };
 
 const FEATURES = [
@@ -42,7 +42,7 @@ export default function Landing() {
         <div className="mx-auto flex h-16 max-w-6xl items-center gap-4 px-4">
           <a href="/" className="flex items-center gap-2">
             <span className="flex h-8 w-8 items-center justify-center rounded-lg bg-gradient-to-br from-saffron to-chili text-lg">⚡</span>
-            <span className="font-display text-xl font-bold tracking-tight">RestroAI</span>
+            <span className="font-display text-xl font-bold tracking-tight">Dinely</span>
           </a>
           <nav className="ml-8 hidden items-center gap-6 text-sm text-muted md:flex">
             <a href="#features" className="hover:text-ink">Features</a>
@@ -72,7 +72,7 @@ export default function Landing() {
               Never miss an order. <span className="text-saffron-dark">Even when you&apos;re slammed.</span>
             </h1>
             <p className="mt-5 max-w-xl text-lg text-muted">
-              RestroAI answers your calls and chats, takes the order in Gujarati, Hindi or English, upsells the right combo, and drops it straight onto your kitchen dashboard — all on autopilot.
+              Dinely answers your calls and chats, takes the order in Gujarati, Hindi or English, upsells the right combo, and drops it straight onto your kitchen dashboard — all on autopilot.
             </p>
             <div className="mt-8 flex flex-wrap gap-3">
               <a href="/login" className="inline-flex h-12 items-center gap-2 rounded-lg bg-saffron px-6 font-semibold text-white shadow-sm hover:bg-saffron-dark">
@@ -94,7 +94,7 @@ export default function Landing() {
             <div className="rounded-3xl border border-line bg-paper p-4 shadow-xl">
               <div className="flex items-center gap-2 border-b border-line pb-3">
                 <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-saffron to-chili text-white"><Mic size={16} /></span>
-                <div><p className="text-sm font-semibold leading-none">Riya · RestroAI</p><p className="mt-1 text-[11px] text-muted">Online · Gujarati</p></div>
+                <div><p className="text-sm font-semibold leading-none">Riya · Dinely</p><p className="mt-1 text-[11px] text-muted">Online · Gujarati</p></div>
                 <span className="ml-auto h-2 w-2 animate-pulse rounded-full bg-green-500" />
               </div>
               <div className="space-y-3 py-4 text-sm">
@@ -148,7 +148,7 @@ export default function Landing() {
         <div className="mx-auto max-w-6xl px-4 py-20">
           <div className="mx-auto max-w-2xl text-center">
             <h2 className="font-display text-3xl font-bold tracking-tight sm:text-4xl">Live in three steps</h2>
-            <p className="mt-3 text-muted">No installs, no integrations, no developer. If you can post a photo, you can set up RestroAI.</p>
+            <p className="mt-3 text-muted">No installs, no integrations, no developer. If you can post a photo, you can set up Dinely.</p>
           </div>
           <div className="mt-12 grid gap-6 md:grid-cols-3">
             {STEPS.map((s) => (
@@ -216,11 +216,11 @@ export default function Landing() {
         <div className="mx-auto flex max-w-6xl flex-col items-center justify-between gap-4 px-4 py-8 text-sm text-muted sm:flex-row">
           <span className="flex items-center gap-2">
             <span className="flex h-7 w-7 items-center justify-center rounded-md bg-gradient-to-br from-saffron to-chili text-sm">⚡</span>
-            <span className="font-display font-bold text-ink">RestroAI</span> · Surat, Gujarat
+            <span className="font-display font-bold text-ink">Dinely</span> · Surat, Gujarat
           </span>
           <div className="flex flex-wrap items-center gap-5">
             <a href="/demo" className="hover:text-ink">Live demo</a>
-            <a href="mailto:deepkakadiya0000@gmail.com?subject=RestroAI%20%E2%80%94%20build%20my%20restaurant%20website" className="hover:text-ink">Build my website</a>
+            <a href="mailto:deepkakadiya0000@gmail.com?subject=Dinely%20%E2%80%94%20build%20my%20restaurant%20website" className="hover:text-ink">Build my website</a>
             <a href="/login" className="hover:text-ink">Sign in</a>
             <a href="/login" className="font-semibold text-saffron-dark hover:underline">Start free</a>
           </div>

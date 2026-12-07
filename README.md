@@ -1,4 +1,4 @@
-# RestroAI
+# Dinely
 
 AI-powered restaurant SaaS: a multilingual AI calling agent (Gujarati / Hindi / English) that takes food orders, a smart combo engine that pairs high-selling and low-selling items, and dashboards for restaurant owners and the platform admin.
 
@@ -31,7 +31,7 @@ restro-ai/
 
 ### Self-serve SaaS: embeddable widget + per-tenant pages + owner login (Phase 5a)
 
-Turns RestroAI into a product restaurants sign up for themselves:
+Turns Dinely into a product restaurants sign up for themselves:
 - **`web/public/widget.js`** — a one-line embeddable chat+voice agent (Shadow-DOM isolated) any restaurant pastes into their own site: `<script src="…/widget.js" data-r="their-slug"></script>`. Scoped to that restaurant's menu via `/api/agent/chat?restaurant=slug`.
 - **`web/public/embed-demo/`** — a sample restaurant site ("Volcano Pizzeria") showing the widget installed.
 - **`web/public/store/?r=slug`** — a hosted ordering page (menu from the backend + the widget) for restaurants without a website.

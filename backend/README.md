@@ -1,6 +1,6 @@
-# RestroAI Backend (FastAPI)
+# Dinely Backend (FastAPI)
 
-Order API, live-order board data, and **Riya** — the AI ordering agent — for the RestroAI platform. Multi-tenant: every row is scoped to a `restaurant_id`.
+Order API, live-order board data, and **Riya** — the AI ordering agent — for the Dinely platform. Multi-tenant: every row is scoped to a `restaurant_id`.
 
 ## Run locally
 

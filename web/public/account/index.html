@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>RestroAI — Account &amp; Billing</title>
+<title>Dinely — Account &amp; Billing</title>
 <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
 <style>
 :root{--indigo:#4f46e5;--chili:#d7263d;--ink:#1c1726;--muted:#6b6480;--cream:#fffdf9;--line:#ece7f5;--ok:#1f9d57;--bg:#f6f4fb}
@@ -125,7 +125,7 @@ textarea{min-height:140px;border:1.5px solid var(--line);border-radius:10px;padd
       <div class="opt contactopt">
         <div class="opthd"><span class="num">+</span><b>Prefer a full website?</b></div>
         <p class="optp">We'll design a complete ordering website for your restaurant with the agent built in. Just reach out:</p>
-        <a class="btn btn-p" style="width:auto;display:inline-flex;align-items:center;gap:7px;padding:9px 16px;text-decoration:none" href="mailto:deepkakadiya0000@gmail.com?subject=RestroAI%20%E2%80%94%20build%20my%20restaurant%20website&body=Hi%2C%20I'd%20like%20a%20website%20built%20for%20my%20restaurant.">✉ deepkakadiya0000@gmail.com</a>
+        <a class="btn btn-p" style="width:auto;display:inline-flex;align-items:center;gap:7px;padding:9px 16px;text-decoration:none" href="mailto:deepkakadiya0000@gmail.com?subject=Dinely%20%E2%80%94%20build%20my%20restaurant%20website&body=Hi%2C%20I'd%20like%20a%20website%20built%20for%20my%20restaurant.">✉ deepkakadiya0000@gmail.com</a>
       </div>
     </div>
 
@@ -257,7 +257,7 @@ async function upgrade(plan){
     if(o.demo){ await activate(plan,{}); return; }
     var rz=new Razorpay({
       key:o.key_id,order_id:o.order_id,amount:o.amount,currency:o.currency,
-      name:"RestroAI",description:o.plan_name+" plan — "+SLUG,
+      name:"Dinely",description:o.plan_name+" plan — "+SLUG,
       theme:{color:"#4f46e5"},
       handler:function(resp){ activate(plan,resp); },
       modal:{ondismiss:function(){msg.textContent="Checkout cancelled.";}}

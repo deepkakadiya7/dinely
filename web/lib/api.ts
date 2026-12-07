@@ -1,4 +1,4 @@
-// Base URL of the RestroAI backend (FastAPI on Render).
+// Base URL of the Dinely backend (FastAPI on Render).
 // Set NEXT_PUBLIC_API_URL in Vercel; falls back to the deployed instance.
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL?.replace(/\/$/, "") || "https://restro-ai-api.onrender.com";

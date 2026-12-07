@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>RestroAI — Super Admin (Platform)</title>
+<title>Dinely — Super Admin (Platform)</title>
 <style>
   :root{
     --cream:#fbf6ee;--paper:#fffdf9;--panel:#ffffff;--ink:#2a1f1a;--muted:#7a6a5f;--faint:#a89686;--line:#eadfce;--line2:#f1e9db;
@@ -213,12 +213,12 @@ var NAV=[
 var state={view:"overview"};
 function icon(p){return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">'+p+'</svg>'}
 function renderNav(){
- var h='<div class="brand"><div class="mark">⚡</div><div><b>RestroAI</b><small>Super Admin · Platform</small></div></div><div class="navscroll"><div class="navlbl">Platform</div>';
+ var h='<div class="brand"><div class="mark">⚡</div><div><b>Dinely</b><small>Super Admin · Platform</small></div></div><div class="navscroll"><div class="navlbl">Platform</div>';
  NAV.forEach(function(n){h+='<button class="navitem '+(state.view===n.id?"on":"")+'" onclick="goView(\''+n.id+'\')">'+icon(n.ic)+'<span>'+n.label+'</span></button>'});
  h+='</div><div class="navfoot">'+tenants.length+' restaurant'+(tenants.length===1?'':'s')+' · '+inrk(platformGMV())+' GMV<br><button onclick="logout()" style="color:#a99fce;background:none;border:none;cursor:pointer;padding:0;margin-top:6px;font-size:11px;text-decoration:underline">Log out</button></div>';
  document.getElementById("sidebar").innerHTML=h;
 }
-var TITLES={overview:["Platform Overview","Your real RestroAI tenants"],restaurants:["Restaurants","Every restaurant on your platform"],settings:["Platform Settings","Your RestroAI account & integrations"]};
+var TITLES={overview:["Platform Overview","Your real Dinely tenants"],restaurants:["Restaurants","Every restaurant on your platform"],settings:["Platform Settings","Your Dinely account & integrations"]};
 function renderTop(){var t=TITLES[state.view]||["",""];document.getElementById("topbar").innerHTML='<button class="mobile-only" style="font-size:22px" onclick="document.getElementById(\'sidebar\').classList.toggle(\'open\')">☰</button><div><h1>'+t[0]+'</h1><div class="sub">'+t[1]+'</div></div><div class="live"><span class="livedot"></span>Live · '+new Date().toLocaleString("en-IN",{day:"numeric",month:"short",hour:"numeric",minute:"2-digit"})+'</div>';}
 function kpi(l,v,d,dir){return '<div class="card kpi"><div class="lbl">'+l+'</div><div class="val tab">'+v+'</div>'+(d?'<div class="dl '+(dir||"muted")+'">'+(dir==="up"?"▲ ":dir==="down"?"▼ ":"")+d+'</div>':'')+'</div>'}
 function planPill(p){return '<span class="pill '+PLANS[p].cls+'">'+p+'</span>'}
@@ -344,7 +344,7 @@ function showAuth(mode){
  el.innerHTML='<div style="width:100%;max-width:400px;background:#fffdf9;border-radius:18px;padding:28px;box-shadow:0 20px 60px rgba(0,0,0,.4)">'+
   '<div style="text-align:center"><div style="width:48px;height:48px;border-radius:13px;background:linear-gradient(135deg,var(--indigo),var(--chili));display:inline-flex;align-items:center;justify-content:center;font-size:24px">⚡</div>'+
   '<h1 style="font-size:20px;font-weight:800;margin-top:12px">'+(mode==="setup"?"Set up admin access":"Admin login")+'</h1>'+
-  '<p style="font-size:13px;color:var(--muted);margin-top:3px">'+(mode==="setup"?"Create your platform login — one time only.":"RestroAI platform control panel")+'</p></div>'+
+  '<p style="font-size:13px;color:var(--muted);margin-top:3px">'+(mode==="setup"?"Create your platform login — one time only.":"Dinely platform control panel")+'</p></div>'+
   '<div style="display:flex;flex-direction:column;gap:12px;margin-top:18px">'+
   '<input id="auU" class="inp" placeholder="Username" autocomplete="username">'+
   '<input id="auP" type="password" class="inp" placeholder="Password'+(mode==="setup"?" (min 6 characters)":"")+'" autocomplete="'+(mode==="setup"?"new-password":"current-password")+'">'+

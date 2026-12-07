@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Owner Dashboard · RestroAI</title>
+<title>Owner Dashboard · Dinely</title>
 <style>
   :root{
     --cream:#fbf6ee;--paper:#fffdf9;--panel:#ffffff;--ink:#2a1f1a;--muted:#7a6a5f;--faint:#a89686;--line:#eadfce;--line2:#f1e9db;
@@ -183,7 +183,7 @@ async function patchOrder(code,status){
  try{await fetch(API+"/api/orders/"+code+"/status",{method:"PATCH",headers:Object.assign({"Content-Type":"application/json"},authH()),body:JSON.stringify({status:status})});}catch(e){}
  loadOrders();
 }
-function updateTitle(){try{var p=activeOrders().filter(function(o){return o.status==="new";}).length;document.title=(p>0?("("+p+") "):"")+"Live Orders · RestroAI";}catch(e){}}
+function updateTitle(){try{var p=activeOrders().filter(function(o){return o.status==="new";}).length;document.title=(p>0?("("+p+") "):"")+"Live Orders · Dinely";}catch(e){}}
 
 // ---- new order alert ----
 function beep(){try{var A=window.AudioContext||window.webkitAudioContext;if(!A)return;var a=new A();[880,1175].forEach(function(f,i){var o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.type="sine";o.frequency.value=f;var t=a.currentTime+i*0.2;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.25,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.18);o.start(t);o.stop(t+0.2);});}catch(e){}}
@@ -196,7 +196,7 @@ function go(v){state.view=v;document.getElementById("nav").classList.remove("ope
 var TITLES={overview:["Overview","Today at "+RLABEL],orders:["Live Orders","Kitchen board — accept, prepare, complete"],menu:["Menu","Your dishes, prices & availability"],analytics:["Analytics","Trends from your real orders"],customers:["Customers","People who ordered from you"],import:["Import orders","Load past & offline orders so analytics and combos use your real history"],settings:["Settings","Restaurant & account"]};
 function renderNav(){
  var pend=activeOrders().filter(function(o){return o.status==="new";}).length;
- var h='<div class="brand"><div class="mark">🍲</div><div><b>'+esc(RLABEL)+'</b><small>'+esc(SLUG)+' · RestroAI</small></div></div><div class="navscroll"><div class="navlbl">Manage</div>';
+ var h='<div class="brand"><div class="mark">🍲</div><div><b>'+esc(RLABEL)+'</b><small>'+esc(SLUG)+' · Dinely</small></div></div><div class="navscroll"><div class="navlbl">Manage</div>';
  state.nav.forEach(function(n){var on=state.view===n[0];var pill=(n[0]==="orders"&&pend)?'<span class="pill">'+pend+'</span>':'';
    h+='<button class="navitem'+(on?' on':'')+'" onclick="go(\''+n[0]+'\')"><span class="ic">'+n[2]+'</span>'+n[1]+pill+'</button>';});
  h+='</div><div class="navfoot">Signed in · '+esc(RLABEL)+'<br><a href="/account/">Account &amp; billing</a> · <button onclick="logoutOwner()">Log out</button></div>';
