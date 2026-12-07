@@ -1,10 +1,10 @@
-# Render blueprint — one-click deploy of the RestroAI backend.
+# Render blueprint — one-click deploy of the Dinely backend.
 # 1. Push to GitHub (done).
-# 2. On render.com → New → Blueprint → pick the restro-ai repo.
+# 2. On render.com → New → Blueprint → pick the dinely repo.
 # 3. Add the env vars below in the Render dashboard (DATABASE_URL from Neon, GEMINI_API_KEY).
 services:
   - type: web
-    name: restro-ai-api
+    name: dinely-api
     runtime: python
     rootDir: backend
     plan: free

@@ -1,6 +1,6 @@
 /* Dinely embeddable AI ordering widget (chat + voice).
  * Install on any website with ONE line:
- *   <script src="https://restro-ai-ten.vercel.app/widget.js" data-r="your-restaurant-slug"></script>
+ *   <script src="https://trydinely.vercel.app/widget.js" data-r="your-restaurant-slug"></script>
  * Optional: data-api="https://restro-ai-api.onrender.com", data-primary="#e8891c"
  * Fully isolated in a Shadow DOM, scoped to one restaurant's menu & customers.
  */
