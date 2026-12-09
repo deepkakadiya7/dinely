@@ -28,10 +28,13 @@ from contextlib import asynccontextmanager
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
+import asyncio
+
 import anyio
 import httpx
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 from sqlalchemy import delete, select, update
 
@@ -106,10 +109,9 @@ async def require_admin(x_admin_token: str = Header(None)):
     return username
 
 
-async def require_owner(authorization: str = Header(None)):
-    """Guards owner-scoped endpoints. Accepts the owner token from /api/auth/* as
-    'Bearer <token>' or a bare token. Returns {'email','slug'}."""
-    tok = (authorization or "").removeprefix("Bearer ").strip()
+def _decode_owner_token(tok: str):
+    """Decode + verify an owner token. Returns {'email','slug'} or raises 401."""
+    tok = (tok or "").removeprefix("Bearer ").strip()
     if not tok:
         raise HTTPException(401, "login required")
     try:
@@ -121,6 +123,11 @@ async def require_owner(authorization: str = Header(None)):
     if not hmac.compare_digest(sig, expect):
         raise HTTPException(401, "invalid session")
     return {"email": email, "slug": slug}
+
+
+async def require_owner(authorization: str = Header(None)):
+    """Guards owner-scoped endpoints. Accepts the owner token as 'Bearer <token>' or bare."""
+    return _decode_owner_token(authorization)
 
 
 async def seed_if_empty() -> None:
@@ -317,6 +324,69 @@ async def agent_chat(body: ChatIn):
     }
 
 
+# ---------- real-time order notifications (SSE push + WhatsApp) ----------
+_subscribers: dict[int, set] = {}  # restaurant_id -> set[asyncio.Queue]
+
+
+def _subscribe(rid: int):
+    q: "asyncio.Queue" = asyncio.Queue(maxsize=50)
+    _subscribers.setdefault(rid, set()).add(q)
+    return q
+
+
+def _unsubscribe(rid: int, q):
+    subs = _subscribers.get(rid)
+    if subs:
+        subs.discard(q)
+        if not subs:
+            _subscribers.pop(rid, None)
+
+
+def _publish(rid: int, payload: dict):
+    for q in list(_subscribers.get(rid, ())):
+        try:
+            q.put_nowait(payload)
+        except Exception:
+            pass  # queue full / closed — the stream will catch up on its next poll fallback
+
+
+async def _send_whatsapp(phone: str, apikey: str, text: str):
+    """Fire a CallMeBot WhatsApp message (best-effort; never blocks order creation)."""
+    if not phone or not apikey:
+        return
+    try:
+        async with httpx.AsyncClient(timeout=10) as c:
+            await c.get("https://api.callmebot.com/whatsapp.php",
+                        params={"phone": phone, "apikey": apikey, "text": text})
+    except Exception:
+        pass  # alerting must never break the order flow
+
+
+def _order_blurb(payload: dict) -> str:
+    items = ", ".join(f'{i["qty"]}x {i["name"]}' for i in payload.get("items", [])) or "—"
+    return (f'🔔 New order #{payload["code"]} · {payload.get("rname","")}\n'
+            f'{items}\n'
+            f'Total ₹{payload["total"]} · {payload.get("type","")}'
+            + (f' · {payload["customer"]}' if payload.get("customer") else ""))
+
+
+async def _notify_new_order(rid: int, rname: str, wa_phone: str, wa_apikey: str, payload: dict):
+    """Push to live dashboards (SSE) and ping the owner on WhatsApp."""
+    payload.setdefault("rname", rname)
+    _publish(rid, payload)
+    await _send_whatsapp(wa_phone, wa_apikey, _order_blurb(payload))
+
+
+def _cart_items_summary(cart, by_id) -> list:
+    out = []
+    for c in cart:
+        if c.get("kind") == "combo":
+            out.append({"name": f'{by_id[c["id"]]["name_en"]} + {by_id[c["boost"]]["name_en"]}', "qty": c.get("qty", 1)})
+        else:
+            out.append({"name": by_id[c["id"]]["name_en"], "qty": c.get("qty", 1)})
+    return out
+
+
 async def _place_order_from_cart(cart, slug: str, lang: str, items, cfg, address: str):
     code = "RA" + str(random.randint(100000, 999999))
     bill = agent_mod.price_cart(cart, items, cfg["gst_rate"], cfg["delivery_fee"], cfg["free_delivery_above"])
@@ -343,6 +413,10 @@ async def _place_order_from_cart(cart, slug: str, lang: str, items, cfg, address
                 s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=m["name_en"],
                                    unit_price=m["price"], qty=c["qty"]))
         await s.commit()
+        _notif = (rest.id, rest.name, rest.wa_phone, rest.wa_apikey,
+                  {"code": code, "total": bill["total"], "type": "delivery",
+                   "source": "ai-call", "items": _cart_items_summary(cart, by_id)})
+    await _notify_new_order(*_notif)
     return {"code": code, **bill, "persisted": True}
 
 
@@ -376,6 +450,11 @@ async def create_order(body: OrderIn):
                 s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=m["name_en"],
                                    unit_price=m["price"], qty=c["qty"]))
         await s.commit()
+        _notif = (rest.id, rest.name, rest.wa_phone, rest.wa_apikey,
+                  {"code": code, "total": bill["total"], "type": body.order_type,
+                   "source": body.source, "customer": body.customer_name,
+                   "items": _cart_items_summary(cart, by_id)})
+    await _notify_new_order(*_notif)
     return {"code": code, **bill}
 
 
@@ -609,7 +688,82 @@ async def orders_manual(body: ManualOrderIn, owner=Depends(require_owner)):
             s.add(db.OrderItem(order_id=order.id, item_id=c["id"], name=m["name_en"],
                                unit_price=m["price"], qty=c["qty"]))
         await s.commit()
+        _rid = rest.id
+    # push to any other open dashboards (kitchen tablet); no WhatsApp — the owner just entered this
+    _publish(_rid, {"code": code, "total": bill["total"], "type": body.order_type,
+                    "source": "phone", "customer": body.customer_name,
+                    "items": _cart_items_summary(cart, by_id)})
     return {"code": code, **bill, "status": status}
+
+
+@app.get("/api/orders/stream")
+async def orders_stream(token: str = Query(...)):
+    """Server-Sent Events: pushes each new order to the owner dashboard instantly.
+    EventSource can't send headers, so the owner token comes as ?token=."""
+    _need_db()
+    owner = _decode_owner_token(token)
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, owner["slug"])
+        rid = rest.id
+
+    async def gen():
+        q = _subscribe(rid)
+        try:
+            yield "retry: 3000\n\n"            # tell the browser to reconnect after 3s if dropped
+            yield ": connected\n\n"
+            while True:
+                try:
+                    payload = await asyncio.wait_for(q.get(), timeout=20)
+                    yield f"event: order\ndata: {json.dumps(payload)}\n\n"
+                except asyncio.TimeoutError:
+                    yield ": ping\n\n"          # heartbeat so proxies keep the connection open
+        finally:
+            _unsubscribe(rid, q)
+
+    return StreamingResponse(gen(), media_type="text/event-stream",
+                             headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no",
+                                      "Connection": "keep-alive"})
+
+
+# ---------- WhatsApp alert settings (CallMeBot) ----------
+class WAIn(BaseModel):
+    phone: str = ""
+    apikey: str = ""
+
+
+@app.get("/api/notify/whatsapp")
+async def get_wa(owner=Depends(require_owner)):
+    _need_db()
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, owner["slug"])
+        return {"phone": rest.wa_phone or "", "configured": bool(rest.wa_phone and rest.wa_apikey)}
+
+
+@app.post("/api/notify/whatsapp")
+async def set_wa(body: WAIn, owner=Depends(require_owner)):
+    _need_db()
+    phone = re.sub(r"[^\d+]", "", body.phone or "")
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, owner["slug"])
+        rest.wa_phone = phone[:24]
+        if (body.apikey or "").strip():        # keep existing key if the field is left blank
+            rest.wa_apikey = body.apikey.strip()[:64]
+        await s.commit()
+        configured = bool(rest.wa_phone and rest.wa_apikey)
+    return {"ok": True, "phone": phone, "configured": configured}
+
+
+@app.post("/api/notify/whatsapp/test")
+async def test_wa(owner=Depends(require_owner)):
+    _need_db()
+    async with db.SessionLocal() as s:
+        rest = await _rest_by_slug(s, owner["slug"])
+        phone, apikey, name = rest.wa_phone, rest.wa_apikey, rest.name
+    if not (phone and apikey):
+        raise HTTPException(400, "Add your WhatsApp number and CallMeBot API key first.")
+    await _send_whatsapp(phone, apikey,
+                         f"✅ {name}: Dinely order alerts are on. You'll get a message here for every new order.")
+    return {"ok": True}
 
 
 # ---------- super-admin (platform owner) ----------

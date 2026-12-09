@@ -118,6 +118,9 @@
   .bb a{font-weight:800;white-space:nowrap}
   .bb-stop{background:#fdecec;border:1px solid #f3c4c4;color:#9c2b2b}.bb-stop a{color:#9c2b2b}
   .bb-warn{background:#fff7ec;border:1px solid #f3dcb6;color:#7a5a24}.bb-warn a{color:var(--saffron-dark)}
+  .ackbar{position:fixed;left:0;right:0;bottom:0;z-index:400;background:#b8322a;color:#fff;display:flex;align-items:center;justify-content:center;gap:16px;padding:14px 18px;font-size:14.5px;font-weight:700;box-shadow:0 -6px 24px rgba(0,0,0,.25);animation:ackpulse 1.4s ease-in-out infinite}
+  .ackbar button{background:#fff;color:#b8322a;border:none;border-radius:9px;padding:9px 18px;font-weight:800;font-size:14px;cursor:pointer}
+  @keyframes ackpulse{0%,100%{background:#b8322a}50%{background:#d8453b}}
 </style>
 </head>
 <body>
@@ -183,12 +186,42 @@ async function patchOrder(code,status){
  try{await fetch(API+"/api/orders/"+code+"/status",{method:"PATCH",headers:Object.assign({"Content-Type":"application/json"},authH()),body:JSON.stringify({status:status})});}catch(e){}
  loadOrders();
 }
-function updateTitle(){try{var p=activeOrders().filter(function(o){return o.status==="new";}).length;document.title=(p>0?("("+p+") "):"")+"Live Orders · Dinely";}catch(e){}}
+function updateTitle(){try{var p=newCount();document.title=(p>0?("("+p+") "):"")+"Live Orders · Dinely";
+  if(_alarm){ if(p===0){stopAlarm();} else {updateAckBar();} }
+ }catch(e){}}
 
 // ---- new order alert ----
 function beep(){try{var A=window.AudioContext||window.webkitAudioContext;if(!A)return;var a=new A();[880,1175].forEach(function(f,i){var o=a.createOscillator(),g=a.createGain();o.connect(g);g.connect(a.destination);o.type="sine";o.frequency.value=f;var t=a.currentTime+i*0.2;g.gain.setValueAtTime(0.0001,t);g.gain.exponentialRampToValueAtTime(0.25,t+0.02);g.gain.exponentialRampToValueAtTime(0.0001,t+0.18);o.start(t);o.stop(t+0.2);});}catch(e){}}
-function newOrderAlert(list){beep();var n=list.length,o=list[0];var items=(o.items||[]).map(function(it){return it.qty+"× "+it.name;}).join(", ");
+function newOrderAlert(list){startAlarm();var n=list.length,o=list[0];var items=(o.items||[]).map(function(it){return it.qty+"× "+it.name;}).join(", ");
   showToast("🔔 "+(n>1?(n+" new orders"):("New order #"+o.code)),n>1?"Tap to open the kitchen board":items,function(){go("orders");});}
+
+// ---- repeating alarm until acknowledged ----
+var _alarm=null;
+function startAlarm(){ if(_alarm){beep();return;} beep(); _alarm=setInterval(beep,4000); showAckBar(); }
+function stopAlarm(){ if(_alarm){clearInterval(_alarm);_alarm=null;} var b=document.getElementById("ackbar"); if(b)b.remove(); }
+function ackOrders(){ stopAlarm(); }
+function newCount(){ try{return activeOrders().filter(function(o){return o.status==="new";}).length;}catch(e){return 0;} }
+function showAckBar(){
+  var b=document.getElementById("ackbar");
+  if(!b){b=document.createElement("div");b.id="ackbar";b.className="ackbar";
+    b.innerHTML='<span id="ackmsg"></span><button onclick="ackOrders()">Acknowledge</button>';
+    document.body.appendChild(b);}
+  updateAckBar();
+}
+function updateAckBar(){ var m=document.getElementById("ackmsg"); if(!m)return; var n=newCount(); m.textContent="🔔 "+n+" new order"+(n===1?"":"s")+" — tap Acknowledge to silence"; }
+// unlock audio on first interaction (browsers block autoplay until a gesture)
+document.addEventListener("click",function unlock(){try{var A=window.AudioContext||window.webkitAudioContext;if(A){var a=new A();if(a.state==="suspended")a.resume();}}catch(e){}document.removeEventListener("click",unlock);},{once:true});
+
+// ---- live order stream (SSE) ----
+function connectStream(){
+  if(!window.EventSource||!TOKEN)return;
+  try{
+    var es=new EventSource(API+"/api/orders/stream?token="+encodeURIComponent(TOKEN));
+    es.addEventListener("order",function(){ loadOrders(); });   // pull authoritative data; loadOrders raises the alarm
+    es.onerror=function(){};   // browser auto-reconnects using the server's retry hint
+    window._es=es;
+  }catch(e){}
+}
 function showToast(title,sub,onclick){var t=document.createElement("div");t.className="toast";t.innerHTML='<div class="tt-h">'+esc(title)+'</div>'+(sub?'<div class="tt-s">'+esc(sub)+'</div>':'');t.onclick=function(){if(onclick)onclick();t.remove();};document.body.appendChild(t);requestAnimationFrame(function(){t.classList.add("in");});setTimeout(function(){t.classList.remove("in");setTimeout(function(){t.remove();},300);},7000);}
 
 // ---- nav / routing ----
@@ -412,7 +445,8 @@ render();
 loadBillingBanner();
 loadOrders();
 loadMenu();
-setInterval(loadOrders,8000);
+connectStream();                 // instant push via SSE
+setInterval(loadOrders,15000);   // fallback poll in case the stream drops
 </script>
 </body>
 </html>

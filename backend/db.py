@@ -51,6 +51,8 @@ class Restaurant(Base):
     gst_rate: Mapped[float] = mapped_column(Float, default=0.05)
     delivery_fee: Mapped[int] = mapped_column(Integer, default=30)
     free_delivery_above: Mapped[int] = mapped_column(Integer, default=299)
+    wa_phone: Mapped[str] = mapped_column(String(24), default="")      # owner WhatsApp number (with country code)
+    wa_apikey: Mapped[str] = mapped_column(String(64), default="")     # CallMeBot api key
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), server_default=func.now())
 
     items: Mapped[list["MenuItem"]] = relationship(back_populates="restaurant")
@@ -183,3 +185,15 @@ async def init_models() -> None:
             res = await conn.exec_driver_sql("PRAGMA table_info(menu_items)")
             if "cost" not in [r[1] for r in res.fetchall()]:
                 await conn.exec_driver_sql("ALTER TABLE menu_items ADD COLUMN cost INTEGER DEFAULT 0")
+    # lightweight migration: add restaurants.wa_phone / wa_apikey (WhatsApp alerts)
+    async with engine.begin() as conn:
+        if engine.dialect.name == "postgresql":
+            await conn.exec_driver_sql("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS wa_phone VARCHAR(24) DEFAULT ''")
+            await conn.exec_driver_sql("ALTER TABLE restaurants ADD COLUMN IF NOT EXISTS wa_apikey VARCHAR(64) DEFAULT ''")
+        else:  # sqlite (tests)
+            res = await conn.exec_driver_sql("PRAGMA table_info(restaurants)")
+            cols = [r[1] for r in res.fetchall()]
+            if "wa_phone" not in cols:
+                await conn.exec_driver_sql("ALTER TABLE restaurants ADD COLUMN wa_phone VARCHAR(24) DEFAULT ''")
+            if "wa_apikey" not in cols:
+                await conn.exec_driver_sql("ALTER TABLE restaurants ADD COLUMN wa_apikey VARCHAR(64) DEFAULT ''")

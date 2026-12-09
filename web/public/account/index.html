@@ -180,6 +180,24 @@ Masala Dosa, 120, South Indian"></textarea>
     <button class="btn btn-p" id="costsave" onclick="saveCosts()" style="width:auto;padding:10px 20px;margin-top:12px;display:none">Save costs</button>
   </div>
 
+  <div class="card">
+    <h2>WhatsApp order alerts <span style="font-weight:600;color:var(--muted);font-size:12px">· free, instant</span></h2>
+    <p class="sub">Get a WhatsApp message the moment a new order arrives — even when the dashboard isn't open. Powered by CallMeBot (free, personal use).</p>
+    <div style="background:#eefaf2;border:1px solid #bfe6cd;border-radius:10px;padding:11px 13px;font-size:12.5px;color:#1f6b41;line-height:1.75;margin-bottom:12px">
+      <b>One-time setup (2 min):</b><br>
+      1. Open the <a href="https://www.callmebot.com/blog/free-api-whatsapp-messages/" target="_blank" rel="noopener" style="color:#1f6b41;text-decoration:underline">CallMeBot WhatsApp page</a> and add the phone number it shows to your contacts.<br>
+      2. From your WhatsApp, send that contact: <code style="background:#fff;border:1px solid #cfe9d8;border-radius:5px;padding:1px 5px">I allow callmebot to send me messages</code><br>
+      3. You'll get a reply with your <b>API key</b>. Paste it below with your number.
+    </div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
+      <input id="waphone" placeholder="Your WhatsApp no. (e.g. +9198XXXXXXXX)" style="flex:1;min-width:210px;font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+      <input id="wakey" placeholder="CallMeBot API key" style="flex:1;min-width:160px;font:inherit;font-size:13.5px;border:1px solid var(--line);border-radius:10px;padding:10px 12px">
+    </div>
+    <div class="msg" id="wamsg" style="font-size:12.5px;margin-bottom:8px"></div>
+    <button class="btn btn-p" onclick="saveWA()" style="width:auto;padding:10px 20px">Save</button>
+    <button class="btn" onclick="testWA()" style="width:auto;padding:10px 20px;margin-left:8px;background:#fff;border:1px solid var(--line);color:var(--ink)">Send test</button>
+  </div>
+
   </div>
 </div>
 
@@ -348,7 +366,31 @@ async function saveCosts(){
     msg.style.color="var(--ok)";msg.textContent="✓ Saved "+j.updated+" item cost"+(j.updated===1?"":"s")+" — combos now optimize real profit.";
   }catch(e){btn.disabled=false;btn.textContent="Save costs";msg.style.color="var(--chili)";msg.textContent="Something went wrong.";}
 }
+async function loadWA(){
+  try{var d=await (await fetch(API+"/api/notify/whatsapp",{headers:H()})).json();
+    if(d.phone)document.getElementById("waphone").value=d.phone;
+    if(d.configured)document.getElementById("wamsg").innerHTML='<span style="color:var(--ok)">✓ Alerts active</span>';
+  }catch(e){}
+}
+async function saveWA(){
+  var phone=document.getElementById("waphone").value.trim(),key=document.getElementById("wakey").value.trim();
+  var m=document.getElementById("wamsg");
+  if(!phone){m.textContent="Enter your WhatsApp number (with country code).";return;}
+  try{var r=await fetch(API+"/api/notify/whatsapp",{method:"POST",headers:H(),body:JSON.stringify({phone:phone,apikey:key})});var j=await r.json();
+    if(!r.ok){m.textContent=j.detail||"Could not save.";return;}
+    document.getElementById("wakey").value="";
+    m.innerHTML=j.configured?'<span style="color:var(--ok)">✓ Saved — alerts active. Try “Send test”.</span>':'Saved. Add your API key above to switch alerts on.';
+  }catch(e){m.textContent="Network error — the server may be waking up. Try again.";}
+}
+async function testWA(){
+  var m=document.getElementById("wamsg");m.textContent="Sending test…";
+  try{var r=await fetch(API+"/api/notify/whatsapp/test",{method:"POST",headers:H()});var j=await r.json();
+    if(!r.ok){m.textContent=j.detail||"Save your number and API key first.";return;}
+    m.innerHTML='<span style="color:var(--ok)">✓ Test sent — check your WhatsApp.</span>';
+  }catch(e){m.textContent="Network error. Try again.";}
+}
 loadCostEditor();
+loadWA();
 
 loadBilling();
 </script>
