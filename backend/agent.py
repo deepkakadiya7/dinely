@@ -11,6 +11,7 @@ cart back, so it works equally for the web chat widget and a phone webhook.
 """
 from __future__ import annotations
 
+import difflib
 import json
 import os
 import random
@@ -177,36 +178,104 @@ def build_combos(menu: list[dict], now_hour: int | None = None, stats: dict | No
     return combos
 
 
+def _norm(s: str) -> str:
+    """lowercase, drop punctuation (keep word chars + Devanagari + Gujarati), collapse spaces."""
+    return re.sub(r"\s+", " ", _TOKEN_STRIP.sub(" ", (s or "").lower())).strip()
+
+
+def _menu_aliases(m: dict) -> list[str]:
+    """Every way a customer might name this dish: its own en/hi/gu names, the slug,
+    and any hand-tuned ALIASES. Normalized, de-duped, longest-first. Built from the
+    actual menu so matching works for ANY restaurant, not just the demo items."""
+    raw = [m.get("name_en"), m.get("name_hi"), m.get("name_gu"), (m.get("id") or "").replace("-", " ")]
+    raw += ALIASES.get(m["id"], [])
+    out, seen = [], set()
+    for a in raw:
+        n = _norm(a)
+        if n and n not in seen:
+            seen.add(n)
+            out.append(n)
+    out.sort(key=len, reverse=True)
+    return out
+
+
+_FUZZY_THRESHOLD = 0.84   # how close a mis-heard/mis-spelled word must be to count
+_MIN_FUZZY_LEN = 4        # don't fuzzy-match very short aliases (avoids false hits)
+
+
+def _fold(s: str) -> str:
+    """Phonetic fold for romanized Indian words so transliteration variants match:
+    collapse doubled letters (tikka->tika) and merge vowels (paneer/panir -> panar).
+    Indic-script text has no a/e/i/o/u so it passes through unchanged."""
+    s = re.sub(r"(.)\1+", r"\1", s)
+    return re.sub(r"[aeiou]+", "a", s)
+
+
+def _ratio(alias: str, cand: str) -> float:
+    r = difflib.SequenceMatcher(None, alias, cand).ratio()
+    rf = difflib.SequenceMatcher(None, _fold(alias), _fold(cand)).ratio()
+    return max(r, rf)
+
+
+def _best_alias_match(alias: str, clause_norm: str, tokens: list[str]) -> tuple[float, int]:
+    """Score how well `alias` appears in the clause. Returns (score 0..1, token index).
+    Exact substring -> 1.0; otherwise the best fuzzy/phonetic ratio over token windows."""
+    idx = clause_norm.find(alias)
+    if idx >= 0:
+        return 1.0, len(clause_norm[:idx].split())
+    a_tok = alias.split()
+    k = len(a_tok)
+    if not k or not tokens:
+        return 0.0, -1
+    best, best_at = 0.0, -1
+    for i in range(0, max(1, len(tokens) - k + 1)):
+        cand = " ".join(tokens[i:i + k])
+        if not cand:
+            continue
+        r = _ratio(alias, cand)
+        if r > best:
+            best, best_at = r, i
+    return best, best_at
+
+
 def _detect_items(text: str, menu: list[dict]) -> list[dict]:
     items: list[dict] = []
     for clause in filter(None, (c.strip() for c in _CLAUSE_SPLIT.split(text))):
-        low = clause.lower()
-        found = []
+        clause_norm = _norm(clause)
+        if not clause_norm:
+            continue
+        tokens = clause_norm.split()
+        numbers = [(i, _num_from(tk)) for i, tk in enumerate(tokens)]
+        numbers = [(i, n) for i, n in numbers if n]
+
+        matches = []  # (score, token_pos, item_id)
         for m in menu:
-            for al in ALIASES.get(m["id"], []):
-                idx = low.find(al.lower())
-                if idx >= 0:
-                    found.append((idx, al, m["id"]))
+            best = (0.0, -1)
+            for al in _menu_aliases(m):
+                score, pos = _best_alias_match(al, clause_norm, tokens)
+                if score < 1.0 and len(al) < _MIN_FUZZY_LEN:
+                    continue  # too short to fuzzy-match safely
+                if score > best[0]:
+                    best = (score, pos)
+                if best[0] >= 1.0:
                     break
-        # de-dupe near-overlapping matches, keep the longer alias
-        found.sort()
-        kept: list[tuple] = []
-        for f in found:
-            clash = next((k for k in kept if abs(k[0] - f[0]) < 4), None)
-            if clash:
-                if len(f[1]) > len(clash[1]):
-                    kept[kept.index(clash)] = f
-            else:
-                kept.append(f)
-        # quantity: first number token in the clause
-        toks = _TOKEN_STRIP.sub(" ", clause.lower()).split()
-        qty = 1
-        for tk in toks:
-            n = _num_from(tk)
-            if n:
-                qty = n
-                break
-        for _, _, iid in kept:
+            if best[0] >= _FUZZY_THRESHOLD:
+                matches.append((best[0], best[1], m["id"]))
+
+        # de-dupe items that matched the same span; keep the higher score
+        matches.sort(key=lambda x: (-x[0], x[1]))
+        kept, used = [], []
+        for score, pos, iid in matches:
+            if any(abs(pos - p) <= 1 for p in used) or iid in [k[1] for k in kept]:
+                continue
+            kept.append((pos, iid))
+            used.append(pos)
+
+        # quantity: nearest number token at or before the dish; else first number; else 1
+        kept.sort()
+        for pos, iid in kept:
+            prior = [n for (i, n) in numbers if i <= pos]
+            qty = prior[-1] if prior else (numbers[0][1] if numbers else 1)
             items.append({"id": iid, "qty": qty})
     return items
 
@@ -245,29 +314,52 @@ def parse(text: str, menu: list[dict]) -> dict:
 
 
 # ---- optional Gemini extraction ----
-def _gemini_parse(text: str, menu: list[dict]):
+# Current flash models (gemini-1.5-flash was retired Sept 2025). First that works is
+# cached; the full chain is retried each call so a future retirement self-heals.
+_GEMINI_MODELS = ["gemini-2.5-flash", "gemini-flash-latest", "gemini-2.0-flash"]
+_gemini_model_cache: dict[str, Any] = {"name": None}
+
+
+def _gemini_parse(text: str, menu: list[dict], cart: list[dict] | None = None):
     key = os.getenv("GEMINI_API_KEY")
     if not key:
         return None
     try:
         import google.generativeai as genai  # type: ignore
         genai.configure(api_key=key)
-        model = genai.GenerativeModel("gemini-1.5-flash")
-        catalog = [{"id": m["id"], "name": m["name_en"]} for m in menu]
+        catalog = [{"id": m["id"], "name": m.get("name_en", ""),
+                    "hi": m.get("name_hi", ""), "gu": m.get("name_gu", "")} for m in menu]
+        incart = [{"id": c.get("id"), "qty": c.get("qty", 1)}
+                  for c in (cart or []) if c.get("kind") != "combo"]
         prompt = (
-            "You are an order parser for an Indian restaurant. The customer may speak "
-            "Gujarati, Hindi, English or a mix. From the MESSAGE, return STRICT JSON "
-            '{"items":[{"id","qty"}],"intents":[...]} using only item ids from the MENU. '
-            "intents can include: greet, price, combo, recommend, remove, jain, done, yes, no.\n"
-            f"MENU={json.dumps(catalog)}\nMESSAGE={json.dumps(text)}\nJSON:"
+            "You parse food orders for an Indian restaurant. The customer may speak Gujarati, "
+            "Hindi, English or a mix, and dish names may be misspelled or mis-heard. Map what they "
+            "say to dishes in MENU by meaning AND sound, using ONLY ids from MENU. Return STRICT "
+            'JSON: {"items":[{"id":"<menu id>","qty":<int>}],"intents":[...]}. Give a quantity per '
+            "dish (default 1). intents from: greet, price, combo, recommend, remove, jain, done, "
+            "yes, no. For 'one more' / 'same again', reuse CART. If nothing matches a real dish, "
+            'items=[].\nExamples: "do paneer tikka ane ek naan" -> paneer tikka x2 + naan x1. '
+            '"panir tika" -> paneer tikka x1.\n'
+            f"MENU={json.dumps(catalog, ensure_ascii=False)}\n"
+            f"CART={json.dumps(incart)}\n"
+            f"MESSAGE={json.dumps(text, ensure_ascii=False)}\nJSON:"
         )
-        resp = model.generate_content(prompt)
-        raw = (resp.text or "").strip().removeprefix("```json").removeprefix("```").removesuffix("```")
-        data = json.loads(raw)
-        valid = {m["id"] for m in menu}
-        data["items"] = [it for it in data.get("items", []) if it.get("id") in valid]
-        data.setdefault("intents", [])
-        return data
+        cached = _gemini_model_cache["name"]
+        names = ([cached] if cached else []) + [n for n in _GEMINI_MODELS if n != cached]
+        for nm in names:
+            try:
+                resp = genai.GenerativeModel(nm).generate_content(prompt)
+            except Exception:
+                continue  # model unavailable/retired -> try the next
+            _gemini_model_cache["name"] = nm
+            raw = (resp.text or "").strip().removeprefix("```json").removeprefix("```").removesuffix("```").strip()
+            data = json.loads(raw)
+            valid = {m["id"] for m in menu}
+            data["items"] = [{"id": it["id"], "qty": max(1, int(it.get("qty", 1) or 1))}
+                             for it in data.get("items", []) if it.get("id") in valid]
+            data.setdefault("intents", [])
+            return data
+        return None
     except Exception:
         return None  # any failure -> fall back to rules
 
@@ -295,7 +387,7 @@ REPLIES = {
         "combo_offer": " Add {boost} as a combo for ₹{price} (save ₹{save})? (yes/no)",
         "ask_address": "What's the delivery address?",
         "empty": "Your cart is empty — add something first.",
-        "not_found": "Sorry, I didn't catch that item. Try: thali, paneer butter masala, naan, dhokla…",
+        "not_found": "Sorry, I didn't catch that item. Try: {eg}…",
     },
     "hi": {
         "ask_confirm": "ठीक है। ऑर्डर कन्फर्म कर दूँ?",
@@ -313,7 +405,7 @@ REPLIES = {
         "combo_offer": " इसके साथ {boost} का कॉम्बो ₹{price} में (₹{save} की बचत)? (हाँ/नहीं)",
         "ask_address": "डिलीवरी का पता बताइए?",
         "empty": "कार्ट खाली है — पहले कुछ जोड़ें।",
-        "not_found": "माफ़ कीजिए, वो आइटम समझ नहीं आया। कहिए: थाली, पनीर बटर मसाला, नान, ढोकला…",
+        "not_found": "माफ़ कीजिए, वो आइटम समझ नहीं आया। कहिए: {eg}…",
     },
     "gu": {
         "ask_confirm": "બરાબર. ઓર્ડર કન્ફર્મ કરું?",
@@ -331,7 +423,7 @@ REPLIES = {
         "combo_offer": " એની સાથે {boost} નો કોમ્બો ₹{price} માં (₹{save} ની બચત)? (હા/ના)",
         "ask_address": "ડિલિવરીનું સરનામું જણાવશો?",
         "empty": "કાર્ટ ખાલી છે — પહેલા કંઈક ઉમેરો.",
-        "not_found": "માફ કરશો, એ વાનગી સમજાઈ નહીં. કહો: થાળી, પનીર બટર મસાલા, નાન, ઢોકળા…",
+        "not_found": "માફ કરશો, એ વાનગી સમજાઈ નહીં. કહો: {eg}…",
     },
 }
 
@@ -353,9 +445,12 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
     T = REPLIES[lang]
     by_id = {m["id"]: m for m in menu}
     combos = build_combos(menu, now_hour, stats)
-    parsed = _gemini_parse(text, menu) or parse(text, menu)
-    intents = parsed["intents"]
-    items = parsed["items"]
+    ai = _gemini_parse(text, menu, cart)
+    rules = parse(text, menu)
+    # prefer the AI's items when it found any; fuzzy rules are the (now menu-aware) safety net
+    items = ai["items"] if (ai and ai.get("items")) else rules["items"]
+    # union intents from both so reliable yes/no/done from rules is never lost
+    intents = list(dict.fromkeys((ai.get("intents", []) if ai else []) + rules["intents"]))
     awaiting = ctx.get("awaiting")
     pending = ctx.get("pending_combo")
     pending_boost = ctx.get("pending_boost")
@@ -440,7 +535,8 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
             return out(T["ask_address"], awaiting="address")
         return out("confirm", done=True)
 
-    return out(T["not_found"])
+    eg = ", ".join(_name(m, lang) for m in menu[:3]) if menu else ""
+    return out(T["not_found"].format(eg=eg))
 
 
 def price_cart(cart: list[dict], menu: list[dict], gst_rate=0.05, delivery_fee=30, free_above=299) -> dict:
