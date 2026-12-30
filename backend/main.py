@@ -1294,6 +1294,24 @@ async def voice_transcribe(body: VoiceIn):
     lang = _LANG_MAP.get((body.language or "").strip())
     if lang:
         data["language_code"] = lang
+    # bias ASR toward THIS restaurant's dish names so mis-heard items are rarer
+    # (Sarvam keyterms: saaras:v4 only, max 50 terms, <=64 chars each)
+    try:
+        items, _cfg = await menu_for(body.restaurant)
+        terms: list[str] = []
+        for key in ("name_en", "name_gu", "name_hi"):
+            for m in sorted(items, key=lambda x: x.get("sold30d", 0), reverse=True):
+                v = (m.get(key) or "").strip()
+                if v and len(v) <= 64 and v not in terms:
+                    terms.append(v)
+                    if len(terms) >= 50:
+                        break
+            if len(terms) >= 50:
+                break
+        if terms:
+            data["keyterms"] = json.dumps(terms, ensure_ascii=False)
+    except Exception:
+        pass  # keyterms are a nice-to-have; never block transcription
     files = {"file": ("audio.webm", audio, "audio/webm")}
     try:
         async with httpx.AsyncClient(timeout=30) as client:
