@@ -369,10 +369,28 @@ def _name(m: dict, lang: str) -> str:
     return m.get(f"name_{lang}") or m["name_en"]
 
 
+def _readback(cart: list[dict], by_id: dict, lang: str) -> tuple[str, int]:
+    """Itemized read-back of the cart so the customer catches any mis-heard line.
+    Returns ('2× Paneer Tikka; 1× Naan', subtotal)."""
+    lines, sub = [], 0
+    for c in cart:
+        q = c.get("qty", 1)
+        if c.get("kind") == "combo":
+            label = f'{_name(by_id[c["id"]], lang)} + {_name(by_id[c["boost"]], lang)}'
+            price = c.get("price", 0)
+        else:
+            label = _name(by_id[c["id"]], lang)
+            price = by_id[c["id"]]["price"]
+        lines.append(f"{q}× {label}")
+        sub += price * q
+    return "; ".join(lines), sub
+
+
 # Localized reply templates (parity with the browser agent).
 REPLIES = {
     "en": {
-        "ask_confirm": "Got it. Shall I confirm the order?",
+        "ask_confirm": "Got it — please confirm your order: {items}. Subtotal ₹{sub}. Shall I place it? (yes / no)",
+        "confirm_no": "No problem — tell me what to add, remove or change.",
         "combo_yes": "Added the {hero} + {boost} combo. Anything else?",
         "combo_no": "No problem. Anything else?",
         "greet": "Namaste! What would you like to order?",
@@ -390,7 +408,8 @@ REPLIES = {
         "not_found": "Sorry, I didn't catch that item. Try: {eg}…",
     },
     "hi": {
-        "ask_confirm": "ठीक है। ऑर्डर कन्फर्म कर दूँ?",
+        "ask_confirm": "ठीक है — ऑर्डर कन्फर्म करें: {items}. सबटोटल ₹{sub}. प्लेस कर दूँ? (हाँ / नहीं)",
+        "confirm_no": "कोई बात नहीं — बताइए क्या जोड़ना, हटाना या बदलना है।",
         "combo_yes": "{hero} + {boost} कॉम्बो जोड़ दिया। और कुछ?",
         "combo_no": "कोई बात नहीं। और कुछ?",
         "greet": "नमस्ते! क्या ऑर्डर करेंगे?",
@@ -408,7 +427,8 @@ REPLIES = {
         "not_found": "माफ़ कीजिए, वो आइटम समझ नहीं आया। कहिए: {eg}…",
     },
     "gu": {
-        "ask_confirm": "બરાબર. ઓર્ડર કન્ફર્મ કરું?",
+        "ask_confirm": "બરાબર — ઓર્ડર કન્ફર્મ કરો: {items}. સબટોટલ ₹{sub}. પ્લેસ કરું? (હા / ના)",
+        "confirm_no": "વાંધો નહીં — શું ઉમેરવું, કાઢવું કે બદલવું છે કહો.",
         "combo_yes": "{hero} + {boost} કોમ્બો ઉમેર્યું. બીજું કંઈ?",
         "combo_no": "વાંધો નહીં. બીજું કંઈ?",
         "greet": "નમસ્તે! શું ઓર્ડર કરશો?",
@@ -464,9 +484,10 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
         base.update(extra)
         return base
 
-    # address step
+    # address step -> read the order back for confirmation
     if awaiting == "address":
-        return out(T["ask_confirm"], awaiting="confirm", address=text)
+        rb, sub = _readback(cart, by_id, lang)
+        return out(T["ask_confirm"].format(items=rb, sub=sub), awaiting="confirm", address=text)
 
     # pending combo yes/no — use the add-on that was actually offered (echoed by the client),
     # so learning records the real arm even though build_combos re-samples each turn.
@@ -480,8 +501,11 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
         if "no" in intents and boost_id:
             return out(T["combo_no"], combo_event={"kind": "reject", "hero": pending, "boost": boost_id})
 
-    if awaiting == "confirm" and ("yes" in intents or "done" in intents):
-        return out("confirm", done=True)
+    if awaiting == "confirm":
+        if "no" in intents:
+            return out(T["confirm_no"], address=ctx.get("address"))  # let them edit, keep address
+        if "yes" in intents or "done" in intents:
+            return out("confirm", done=True)
 
     if "greet" in intents and not items:
         return out(T["greet"])
@@ -533,7 +557,9 @@ def respond(text: str, lang: str, menu: list[dict], cart: list[dict], ctx: dict 
             return out(T["empty"])
         if not ctx.get("address"):
             return out(T["ask_address"], awaiting="address")
-        return out("confirm", done=True)
+        # address already known -> read the order back and wait for a yes before placing
+        rb, sub = _readback(cart, by_id, lang)
+        return out(T["ask_confirm"].format(items=rb, sub=sub), awaiting="confirm", address=ctx.get("address"))
 
     eg = ", ".join(_name(m, lang) for m in menu[:3]) if menu else ""
     return out(T["not_found"].format(eg=eg))
